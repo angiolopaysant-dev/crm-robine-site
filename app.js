@@ -14,6 +14,10 @@ const ROLES = {admin:"Administrateur",edition:"Modification",lecture:"Lecture se
 const SOURCE = "site CRM";
 const ENERGIES = {airair:"PAC air/air",aireau:"PAC air/eau",bois:"Poêle bois"};
 const E_ORDER = ["airair","aireau","bois"];
+const CHARGES_PAC = ["Nicolas Douville","Jeremy Lecanu","Angiolo Paysant"], CHARGE_BOIS = "Florian Delasalle";
+const INIT_CH = {ND:"Nicolas Douville",JL:"Jeremy Lecanu",AP:"Angiolo Paysant",FD:"Florian Delasalle"};
+const EQUIPE_PAC = ["JIMMY","JEROME","VINCENT","MOHAMED","DAMIEN","ANTHONY"], EQUIPE_BOIS = ["SAMUEL","MICKAEL","PATRICK","BERTRAND","ROMUALD"];
+const normCharge = n => { n=String(n||"").trim(); if(/^florian/i.test(n)) return CHARGE_BOIS; if(/^angiolo/i.test(n)) return "Angiolo Paysant"; if(/^nicolas/i.test(n)) return "Nicolas Douville"; if(/^j[eé]r[eé]my/i.test(n)) return "Jeremy Lecanu"; return n; };
 const LEGACY_KEYS = new Set(["etape","date_creation","date_signature","chantier_debut","chantier_fin","intitule","type_projet","ref_pac"]);
 const APPAREILS = ["","Poêle à bûches","Poêle à granulés","Insert","Foyer fermé","Poêle de masse","Cuisinière bois","Chaudière bois / granulés","Autre"];
 const ICON_AA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="8" rx="2.5"/><path d="M3 9h18M6 16c1.4 1.4-1.4 2.2 0 3.8M12 16c1.4 1.4-1.4 2.2 0 3.8M18 16c1.4 1.4-1.4 2.2 0 3.8"/></svg>';
@@ -235,6 +239,44 @@ async function patchCur(id,patch){ if(S.curP&&!S.curP.legacy) return setProjet(i
 const curVals=id=>(S.curP&&!S.curP.legacy)?S.curP:D(id);
 function routeIds(){ const h=lastRoute||""; if(h.startsWith("p-")){ const [id,pid]=h.slice(2).split("~"); return {id:decodeURIComponent(id),pid}; } if(h.startsWith("c-")) return {id:decodeURIComponent(h.slice(2)),pid:null}; return {id:"",pid:null}; }
 
+/* ---------- chargés d'affaires ---------- */
+function chargeFromDevis(f,p){
+  const re=/\b(ND|JL|AP|FD)\b\s*(?:\/|-|–|—)/;
+  const src=[]; if(p) docsOf(f.id,"devis",p.id).forEach(d=>src.push((d.titre||"")+" "+(d.intitule||"")+" "+(d.nom||"")));
+  docsOf(f.id,"devis",null).forEach(d=>src.push((d.titre||"")+" "+(d.intitule||"")+" "+(d.nom||"")));
+  src.push(D(f.id).intitule||""); (f.contenu||"").split("\n").filter(l=>/devis/i.test(l)).forEach(l=>src.push(l));
+  for(const t of src){ const m=String(t).match(re); if(m) return INIT_CH[m[1]]; }
+  return "";
+}
+function chargeOf(f,p){
+  const c=D(f.id).charges||{}; const own=normCharge(p&&p.charge);
+  if(own) return own;
+  if(p&&p.energie==="bois") return normCharge(c.bois)||CHARGE_BOIS;
+  return normCharge(c.pac)||(()=>{ const x=chargeFromDevis(f,p); return x&&x!==CHARGE_BOIS?x:""; })();
+}
+function ownersOf(f){
+  const out=[], ps=projetsOf(f); const pacP=ps.filter(p=>p.energie!=="bois"), boisP=ps.filter(p=>p.energie==="bois");
+  const c=D(f.id).charges||{};
+  if(pacP.length){ const n=normCharge(c.pac)||pacP.map(p=>chargeOf(f,p)).find(Boolean)||""; if(n) out.push({name:n,k:"PAC / clim",e:"airair"}); }
+  if(boisP.length){ const n=normCharge(c.bois)||boisP.map(p=>chargeOf(f,p)).find(Boolean)||CHARGE_BOIS; out.push({name:n,k:"Poêle bois",e:"bois"}); }
+  return out;
+}
+const chargeOpts=en=>en==="bois"?[CHARGE_BOIS]:CHARGES_PAC;
+function chargeSel(id,en,val){ val=normCharge(val); const o=chargeOpts(en).slice(); if(val&&!o.includes(val)) o.push(val); return '<select id="'+id+'"><option value="">Automatique</option>'+o.map(x=>'<option'+(x===val?" selected":"")+'>'+esc(x)+'</option>').join("")+'</select>'; }
+function ownersStrip(f){
+  const ow=ownersOf(f);
+  return '<section class="owners"><span class="owners-l">Client suivi par</span>'+(ow.length?ow.map(o=>'<span class="owner '+o.e+'"><b>« '+esc(o.name)+' »</b><small>'+esc(o.k)+'</small></span>').join(""):'<span class="hint">personne pour l’instant</span>')+(S.canEdit?'<button class="linkbtn" data-owners="'+esc(f.id)+'">modifier</button>':"")+'</section>';
+}
+function openOwners(id){
+  const f=S.fiches.find(x=>x.id===id); if(!f) return; const c=D(id).charges||{};
+  const ow=ownersOf(f), cur=k=>normCharge(c[k]);
+  const sh=sheet('<h3>Qui suit '+esc(f.nom)+' ?</h3><p class="hint">Jusqu’à deux chargés d’affaires : un pour la clim / PAC, un pour le poêle. « Automatique » lit les initiales des devis (ND, JL, AP, FD).</p><label class="f">Chargé d’affaires PAC / clim'+('<span class="hint"> (actuellement : '+esc((ow.find(o=>o.e==="airair")||{name:"—"}).name)+')</span>')+chargeSel("ow-pac","airair",cur("pac"))+'</label><label class="f">Chargé d’affaires poêle bois'+chargeSel("ow-bois","bois",cur("bois"))+'</label><button class="primary" id="ow-save">Enregistrer</button><button class="btn ghost" data-close>Annuler</button>');
+  sh.querySelector("#ow-save").addEventListener("click",async ev=>{ ev.target.disabled=true; const ch={pac:$("ow-pac").value,bois:$("ow-bois").value};
+    try{ await setDossier(id,{charges:ch}); const txt=[ch.pac&&"PAC / clim : "+ch.pac, ch.bois&&"poêle : "+ch.bois].filter(Boolean).join(" ; ");
+      if(txt) await envoyer({client:f.nom,fiche:f.chemin,type:"historique",texte:"- "+today()+" — Chargé d’affaires du client — "+txt});
+      closeSheet(); toast("Enregistré"); rerender(); }catch(e){ ev.target.disabled=false; failToast(e); } });
+}
+
 /* ---------- parc du client : matériel posé (fiche) + projets terminés + entretiens ---------- */
 function refsOfP(f,p){
   if(p.energie==="bois"){ const b=p.bois||{}; return [b.appareil,b.modele,b.puissance?b.puissance+" kW":""].filter(Boolean).join(" · "); }
@@ -392,6 +434,7 @@ function card(f){
   const fm=coordOf(f), d=D(f.id), pj=projet(f), ps=projetsOf(f), st=stageP(f,ps[0]), cr=dateCreation(f), sg=dateSignature(f);
   return '<button class="card" data-open="'+esc(f.id)+'"><div class="card-ph"'+blobAttr(d.photo,true)+'><span class="init">'+esc(initials(f.nom))+'</span><span class="stage st-'+st+'">'+esc(STAGE_L[st])+'</span></div>'+
     '<div class="card-b"><span class="card-n">'+esc(f.nom)+'</span><span class="pchips">'+ps.map(p=>'<span class="pchip '+p.energie+'">'+eIcon(p.energie)+esc(ENERGIES[p.energie])+'</span>').join("")+'</span><span class="card-p">'+esc([pj.type!==pj.intitule&&!slug(pj.intitule).includes(slug(pj.type))?pj.type:"",pj.intitule].filter(Boolean).join(" — ")||"Projet à préciser")+(pj.refs?'<br><small>'+esc(pj.refs)+'</small>':"")+'</span>'+
+    (ownersOf(f).length?'<span class="card-l owners-mini">'+esc(ownersOf(f).map(o=>"« "+o.name+" »").join("  ·  "))+'</span>':"")+
     (fm.adresse?'<span class="card-l">'+esc(fm.adresse)+'</span>':"")+
     ((fm.telephone||fm.email)?'<span class="card-l">'+esc([fm.telephone,fm.email].filter(Boolean).join("  ·  "))+'</span>':"")+
     '<span class="card-d"><span>Créé <b>'+esc(cr?frDate(cr):"—")+'</b></span><span>Signé <b>'+esc(sg?frDate(sg):"—")+'</b></span></span>'+stageSteps(st)+'</div></button>';
@@ -418,6 +461,46 @@ function vAccueil(){
   const fo=fournisseurs(); if(fo.length) h+='<section><h2>Fournisseurs <small><a href="#fournisseurs">voir les fiches</a></small></h2><div class="recent">'+fo.map(f=>'<button data-open="'+esc(f.id)+'"><span class="av">'+esc(initials(f.nom))+'</span>'+esc(f.nom)+'</button>').join("")+'</div></section>';
   if(S.fiches.some(f=>f.id==="tableau-de-bord")) h+='<section><button class="btn ghost" data-open="tableau-de-bord">Tableau de bord Obsidian</button></section>';
   view.innerHTML=h; hydrate(view);
+}
+
+/* ---------- PLANNING des installateurs ---------- */
+function planItems(){
+  const out=[]; clients().forEach(f=>projetsOf(f).forEach(p=>{ const deb=pget(f,p,"chantier_debut"); if(!deb) return; let fin=pget(f,p,"chantier_fin")||deb; if(fin<deb) fin=deb; out.push({f,p,deb,fin,eq:(p.equipe||[]).map(x=>String(x).toUpperCase())}); })); return out;
+}
+function vPlan(){
+  setHead("Planning"); setTab("planning");
+  const m=S.iw||monday(), n=S.ispan||1, days=[]; for(let w=0;w<n;w++) for(let i=0;i<6;i++) days.push(addDays(m,w*7+i));
+  const all=planItems(), td=today(), last=addDays(m,n*7-1);
+  const lab=x=>x.p.legacy?(projet(x.f).intitule||projet(x.f).type||ENERGIES[x.p.energie]):projLabel(x.f,x.p);
+  const board=(titre,sub,team)=>{
+    let h='<section class="plan-sec"><h2>'+titre+' <small>'+sub+'</small></h2><div class="plan-wrap"><table class="plan"><thead><tr><th class="pn"></th>'+days.map((d,i)=>'<th class="'+(d===td?"today ":"")+(i%6===0&&i>0?"wk":"")+'">'+esc(new Date(d+"T12:00").toLocaleDateString("fr-FR",{weekday:"short"}))+'<small>'+frShort(d)+'</small></th>').join("")+'</tr></thead><tbody>';
+    team.forEach(nm=>{ h+='<tr><th class="pn">'+nm+'</th>'+days.map((d,i)=>{ const its=all.filter(x=>x.eq.includes(nm)&&x.deb<=d&&x.fin>=d);
+      return '<td class="'+(d===td?"today ":"")+(i%6===0&&i>0?"wk":"")+'">'+(its.length?its.map(x=>'<button class="pl-b '+x.p.energie+'" data-hash="#p-'+esc(encodeURIComponent(x.f.id))+'~'+esc(x.p.id)+'" title="'+esc(x.f.nom+" — "+lab(x))+'"><b>'+esc(x.f.nom)+'</b><small>'+esc(lab(x))+'</small></button>').join(""):(S.canEdit?'<button class="pl-add" data-icell="'+nm+'" data-day="'+d+'" aria-label="Affecter un chantier à '+nm+'">+</button>':""))+'</td>'; }).join("")+'</tr>'; });
+    return h+'</tbody></table></div></section>';
+  };
+  const nodate=all.filter(x=>!x.eq.length && x.fin>=m && x.deb<=last);
+  const h1=frShort(m)+" au "+frShort(addDays(m,n*7-2));
+  let h='<div class="plan-bar"><div class="plan-nav"><button class="btn ghost" data-iw="-7">← Précédente</button><button class="btn ghost" data-iw="0">Aujourd’hui</button><button class="btn ghost" data-iw="7">Suivante →</button></div><div class="plan-nav"><strong>Du '+h1+'</strong><div class="seg" style="grid-template-columns:repeat(2,auto)"><button data-ispan="1" aria-pressed="'+(n===1)+'">1 semaine</button><button data-ispan="2" aria-pressed="'+(n===2)+'">2 semaines</button></div></div></div>'+
+    '<div class="legend"><span class="lg airair"></span>PAC air/air<span class="lg aireau"></span>PAC air/eau<span class="lg bois"></span>Poêle bois<span class="hint">· « + » dans une case pour affecter un chantier</span></div>';
+  h+=board("Installateurs PAC","air/air et air/eau",EQUIPE_PAC)+board("Installateurs poêles","poêle bois",EQUIPE_BOIS);
+  if(nodate.length) h+='<section><h2>Chantiers datés sans équipe <small>à affecter</small></h2><div class="chips">'+nodate.map(x=>'<button class="pl-b free '+x.p.energie+'" data-hash="#p-'+esc(encodeURIComponent(x.f.id))+'~'+esc(x.p.id)+'"><b>'+esc(x.f.nom)+'</b><small>'+esc(frShort(x.deb)+(x.fin!==x.deb?" → "+frShort(x.fin):""))+" · "+esc(ENERGIES[x.p.energie])+'</small></button>').join("")+'</div></section>';
+  view.innerHTML=h;
+}
+function openAffecter(nm,day){
+  const bois=EQUIPE_BOIS.includes(nm), team=bois?EQUIPE_BOIS:EQUIPE_PAC;
+  const opts=[]; clients().forEach(f=>projetsOf(f).forEach(p=>{ if((p.energie==="bois")!==bois) return; if(stageP(f,p)==="termine") return; opts.push({f,p}); }));
+  opts.sort((a,b)=>a.f.nom.localeCompare(b.f.nom,"fr"));
+  if(!opts.length){ toast("Aucun projet "+(bois?"poêle":"PAC")+" en cours à affecter"); return; }
+  const sh=sheet('<h3>Affecter un chantier — '+nm+'</h3><label class="f">Projet<select id="af-p">'+opts.map((o,i)=>'<option value="'+i+'">'+esc(o.f.nom+" — "+(o.p.legacy?(projet(o.f).intitule||projet(o.f).type||ENERGIES[o.p.energie]):projLabel(o.f,o.p)))+'</option>').join("")+'</select></label><div class="row2"><label class="f">Début<input type="date" id="af-d" value="'+day+'"></label><label class="f">Fin<input type="date" id="af-f" value="'+day+'"></label></div><div class="f"><span>Équipe</span><div class="equipe" id="af-eq">'+team.map(n=>'<button type="button" class="eqb '+(bois?"bois":"airair")+'" data-afi="'+n+'" aria-pressed="'+(n===nm)+'">'+n+'</button>').join("")+'</div></div><button class="primary" id="af-save">Enregistrer au planning</button><button class="btn ghost" data-close>Annuler</button>');
+  sh.querySelectorAll("[data-afi]").forEach(b=>b.addEventListener("click",e=>{ e.stopPropagation(); b.setAttribute("aria-pressed",b.getAttribute("aria-pressed")!=="true"); }));
+  const pre=()=>{ const o=opts[Number($("af-p").value)]; const cd=pget(o.f,o.p,"chantier_debut"); if(cd){ $("af-d").value=cd; $("af-f").value=pget(o.f,o.p,"chantier_fin")||cd; } sh.querySelectorAll("[data-afi]").forEach(b=>b.setAttribute("aria-pressed",(o.p.equipe||[]).map(x=>String(x).toUpperCase()).concat(cd?[]:[nm]).includes(b.dataset.afi))); };
+  $("af-p").addEventListener("change",pre);
+  sh.querySelector("#af-save").addEventListener("click",async ev=>{ const o=opts[Number($("af-p").value)], d1=$("af-d").value, d2=$("af-f").value||d1; if(!d1){ toast("Indique le début"); return; } if(d2<d1){ toast("La fin est avant le début"); return; }
+    const eq=[...sh.querySelectorAll("[data-afi]")].filter(b=>b.getAttribute("aria-pressed")==="true").map(b=>b.dataset.afi); if(!eq.length){ toast("Choisis au moins un installateur"); return; }
+    ev.target.disabled=true;
+    try{ await setProjet(o.f.id,o.p.id,{chantier_debut:d1,chantier_fin:d2,equipe:eq});
+      await envoyer({client:o.f.nom,fiche:o.f.chemin,type:"historique",texte:"- "+today()+" — ["+ENERGIES[o.p.energie]+"] Chantier prévu du "+d1+" au "+d2+" avec "+eq.join(", ")});
+      closeSheet(); toast("Ajouté au planning"); rerender(); }catch(e){ ev.target.disabled=false; failToast(e); } });
 }
 function vClients(){
   setHead("Clients"); setTab("clients");
@@ -484,7 +567,7 @@ function projCard(f,p){
   const st=stageP(f,p), pj=projet(f), done=st==="termine";
   const lab=p.legacy?(pj.intitule||pj.type||ENERGIES[p.energie]):projLabel(f,p);
   const nd=docsOf(f.id,undefined,p.id).length, cs=pget(f,p,"chantier_debut"), refs=refsOfP(f,p);
-  return '<button class="pcard '+p.energie+(done?" done":"")+'" data-hash="#p-'+esc(encodeURIComponent(f.id))+'~'+esc(p.id)+'"><span class="pcard-art">'+E_ART[p.energie]+'<span class="stage st-'+st+'">'+esc(STAGE_L[st])+'</span></span><span class="pcard-b"><span class="pcard-k">'+esc(ENERGIES[p.energie])+(p.charge?' · '+esc(p.charge):"")+'</span><span class="pcard-t">'+esc(lab||"Projet à préciser")+'</span>'+
+  return '<button class="pcard '+p.energie+(done?" done":"")+'" data-hash="#p-'+esc(encodeURIComponent(f.id))+'~'+esc(p.id)+'"><span class="pcard-art">'+E_ART[p.energie]+'<span class="stage st-'+st+'">'+esc(STAGE_L[st])+'</span></span><span class="pcard-b"><span class="pcard-k">'+esc(ENERGIES[p.energie])+(chargeOf(f,p)?' · '+esc(chargeOf(f,p)):"")+'</span><span class="pcard-t">'+esc(lab||"Projet à préciser")+'</span>'+
     (refs?'<span class="pcard-s">'+esc(refs)+'</span>':"")+'<span class="pcard-m">'+(cs?'Chantier le '+esc(frDate(cs))+' · ':"")+nd+' document'+(nd>1?"s":"")+'</span>'+stageSteps(st)+'</span></button>';
 }
 function vDossier(id){
@@ -500,6 +583,7 @@ function vDossier(id){
   h+=newsBlocks(f,id);
   if(!isC){ view.innerHTML=h+'<div id="dpane">'+paneClient(f)+'</div>'; hydrate(view); return; }
   const ps=projetsOf(f), ong=ps.filter(p=>stageP(f,p)!=="termine"), arc=ps.filter(p=>stageP(f,p)==="termine");
+  h+=ownersStrip(f);
   h+=paneClient(f,"top");
   h+='<section><div class="sechead"><h2>Projets en cours <small>'+ong.length+'</small></h2>'+(S.canEdit?'<button class="btn" data-newproj="'+esc(id)+'">+ Nouveau projet</button>':"")+'</div>'+
     '<div class="legend"><span class="lg airair"></span>PAC air/air<span class="lg aireau"></span>PAC air/eau<span class="lg bois"></span>Poêle bois</div>'+
@@ -519,17 +603,21 @@ function vProjet(id,pid){
   const lab=p.legacy?(pj.intitule||pj.type||ENERGIES[p.energie]):projLabel(f,p);
   const cr=p.legacy?dateCreation(f):(p.date_creation||""), sg=p.legacy?dateSignature(f):(p.date_signature||"");
   const adr=(fm.adresse||"").trim();
-  let h='<section class="pban '+p.energie+'"><div class="pban-ic">'+eIcon(p.energie)+'</div><div class="pban-b"><p class="pban-k">'+esc(ENERGIES[p.energie])+(p.charge?' · chargé d’affaires : '+esc(p.charge):"")+'</p><h2 class="dname">'+esc(lab||"Projet à préciser")+'</h2>'+
+  let h='<section class="pban '+p.energie+'"><div class="pban-ic">'+eIcon(p.energie)+'</div><div class="pban-b"><p class="pban-k">'+esc(ENERGIES[p.energie])+(chargeOf(f,p)?' · chargé d’affaires : « '+esc(chargeOf(f,p))+' »':"")+'</p><h2 class="dname">'+esc(lab||"Projet à préciser")+'</h2>'+
     '<p class="pban-c"><button class="linkbtn" data-hash="#c-'+esc(encodeURIComponent(id))+'">'+esc(f.nom)+'</button>'+(fm.contact||adr?' — '+esc([fm.contact,adr].filter(Boolean).join(", ")):"")+(S.canEdit?' <button class="linkbtn" data-editproj="'+esc(id)+'">modifier le projet</button>':"")+'</p></div><div class="pban-art">'+E_ART[p.energie]+'</div></section>'+
     '<section class="pctl"><div class="stagebar five" role="group" aria-label="Étape du projet">'+STAGES5.map(([k,l])=>'<button class="st-'+k+'" data-stage="'+k+'" aria-pressed="'+(st===k)+'"'+ro+'>'+l+'</button>').join("")+'</div>'+
     (st==="termine"?'<p class="fini">Chantier fini : le matériel est rangé dans le parc du client. Le projet et tous ses fichiers restent ici, en archives.</p>':'')+
-    '<div class="dates"><label>Création du dossier<input type="date" data-date="date_creation" value="'+esc(cr)+'"'+ro+'></label><label>Signature du devis<input type="date" data-date="date_signature" value="'+esc(sg)+'"'+ro+'></label><label>Début de chantier<input type="date" data-date="chantier_debut" value="'+esc(pget(f,p,"chantier_debut")||"")+'"'+ro+'></label><label>Fin de chantier<input type="date" data-date="chantier_fin" value="'+esc(pget(f,p,"chantier_fin")||"")+'"'+ro+'></label></div>'+contactActions(fm)+'</section>';
+    '<div class="dates"><label>Création du dossier<input type="date" data-date="date_creation" value="'+esc(cr)+'"'+ro+'></label><label>Signature du devis<input type="date" data-date="date_signature" value="'+esc(sg)+'"'+ro+'></label><label>Début de chantier<input type="date" data-date="chantier_debut" value="'+esc(pget(f,p,"chantier_debut")||"")+'"'+ro+'></label><label>Fin de chantier<input type="date" data-date="chantier_fin" value="'+esc(pget(f,p,"chantier_fin")||"")+'"'+ro+'></label></div>'+equipeBlock(p)+contactActions(fm)+'</section>';
   h+=projetInfo(f,p);
   h+=newsBlocks(f,id);
   if(!PTABS.some(t=>t[0]===S.dtab)) S.dtab="client";
   const n={preprojet:docsOf(id,"preprojet").length+(p.legacy?linkedNotes(f).length:0), devis:docsOf(id,"devis").length, chantier:docsOf(id,"chantier").length, admin:docsOf(id,"admin").length+docsOf(id,"technique").length, photos:docsOf(id,"photo").length};
   h+='<div class="dtabs" role="tablist">'+PTABS.map(([k,l])=>'<button role="tab" data-dtab="'+k+'" aria-selected="'+(S.dtab===k)+'">'+l+(n[k]?'<span class="n">'+n[k]+'</span>':"")+'</button>').join("")+'</div><div id="dpane"></div>';
   view.innerHTML=h; drawPane(f); hydrate(view);
+}
+function equipeBlock(p){
+  const team=p.energie==="bois"?EQUIPE_BOIS:EQUIPE_PAC, eq=(p.equipe||[]).map(x=>String(x).toUpperCase());
+  return '<div class="equipe"><span class="eq-l">Équipe de pose</span>'+team.map(n=>'<button class="eqb '+p.energie+'" data-inst="'+n+'" aria-pressed="'+eq.includes(n)+'"'+(S.canEdit?"":" disabled")+'>'+n+'</button>').join("")+'</div>';
 }
 const THEME_C={airair:"#16384d",aireau:"#212121",bois:"#3a1208"};
 function projetInfo(f,p){
@@ -632,9 +720,9 @@ async function actualiserAgenda(force){
   if(!S.cfg||!S.cfg.token||!S.cfg.site) return;
   const k="crm-agenda-demande", last=lsGet(k,0);
   if(!force && Date.now()-last<5*60e3) return;
-  lsSet(k,Date.now()); S.agendaEtat="actualisation…"; if(lastRoute==="planning") vPlanning();
+  lsSet(k,Date.now()); S.agendaEtat="actualisation…"; if(lastRoute==="agenda") vPlanning();
   try{ const r=await fetch("https://api.github.com/repos/"+S.cfg.repo+"/dispatches",{method:"POST",cache:"no-store",headers:{Authorization:"Bearer "+S.cfg.token,Accept:"application/vnd.github+json","Content-Type":"application/json"},body:JSON.stringify({event_type:"agenda"})});
-    if(!r.ok) throw new Error(r.status); }catch(e){ S.agendaEtat="actualisation impossible pour le moment"; if(lastRoute==="planning") vPlanning(); return; }
+    if(!r.ok) throw new Error(r.status); }catch(e){ S.agendaEtat="actualisation impossible pour le moment"; if(lastRoute==="agenda") vPlanning(); return; }
   const avant=S.planH, t0=Date.now();
   while(Date.now()-t0<180e3){
     await new Promise(ok=>setTimeout(ok,10e3));
@@ -643,10 +731,10 @@ async function actualiserAgenda(force){
       if(o.h && o.h!==avant){ await lirePlanning(o); S.agendaEtat="à jour"; toast("Emploi du temps mis à jour"); if(lastRoute==="planning"||lastRoute==="accueil") rerender(); return; }
     }catch(e){}
   }
-  S.agendaEtat="vérifié, aucun changement"; if(lastRoute==="planning") vPlanning();
+  S.agendaEtat="vérifié, aucun changement"; if(lastRoute==="agenda") vPlanning();
 }
 function vPlanning(){
-  setHead("Emploi du temps"); setTab("planning");
+  setHead("Agenda de l’équipe"); setTab("agenda");
   const pl=S.planning||{personnes:[],evenements:[]}, pers=pl.personnes||[];
   const col=id=>PCOL[Math.max(0,pers.findIndex(p=>p.id===id))%PCOL.length];
   const nomP=id=>{ const p=pers.find(x=>x.id===id); return p?p.nom:id; };
@@ -936,7 +1024,7 @@ function openEditProj(id,over){
   const inp=(k,l,v,ph)=>'<label class="f">'+l+'<input id="pj-'+k+'" value="'+esc(v||"")+'"'+(ph?' placeholder="'+esc(ph)+'"':"")+'></label>';
   const sel=(k,l,opts,v)=>'<label class="f">'+l+'<select id="pj-'+k+'">'+opts.map(o=>'<option'+(o===(v||"")?" selected":"")+'>'+esc(o)+'</option>').join("")+'</select></label>';
   const titre=(over&&over.int!==undefined)?over.int:(p.legacy?pj.intitule:(p.titre||"")), charge=(over&&over.ch!==undefined)?over.ch:(p.charge||"");
-  let h='<h3>'+(isB?"Fiche poêle":"Projet")+'</h3><label class="f">Énergie<select id="pj-en">'+E_ORDER.map(e=>'<option value="'+e+'"'+(e===p.energie?" selected":"")+'>'+ENERGIES[e]+'</option>').join("")+'</select></label>'+inp("int","Intitulé du projet",titre,isB?"Poêle à granulés — séjour":"")+'<label class="f">Chargé d’affaires<input id="pj-ch" list="pj-chl" value="'+esc(charge)+'"><datalist id="pj-chl"><option>Angiolo</option><option>Florian</option></datalist></label>';
+  let h='<h3>'+(isB?"Fiche poêle":"Projet")+'</h3><label class="f">Énergie<select id="pj-en">'+E_ORDER.map(e=>'<option value="'+e+'"'+(e===p.energie?" selected":"")+'>'+ENERGIES[e]+'</option>').join("")+'</select></label>'+inp("int","Intitulé du projet",titre,isB?"Poêle à granulés — séjour":"")+'<label class="f">Chargé d’affaires'+chargeSel("pj-ch",p.energie,charge)+'</label>';
   if(isB){
     h+=sel("app","Type d’appareil",APPAREILS,bo.appareil)+'<div class="row2">'+inp("mod","Marque / modèle",bo.modele)+inp("pu","Puissance (kW)",bo.puissance)+'</div><div class="row2">'+inp("pi","Pièce / emplacement",bo.piece)+inp("su","Surface à chauffer (m²)",bo.surface)+'</div>'+
       sel("cond","Conduit de fumée",["","Existant conforme","Existant à tuber","À créer (conduit isolé)","À créer (tubage)","Sortie en façade (ventouse)"],bo.conduit)+'<div class="row2">'+inp("dia","Diamètre (mm)",bo.diametre)+sel("sor","Sortie",["","Toiture","Façade","Autre"],bo.sortie)+'</div>'+
@@ -965,9 +1053,9 @@ function openNewEntretien(id){
 }
 function openNewProj(id){
   const f=S.fiches.find(x=>x.id===id); if(!f) return;
-  const sh=sheet('<h3>Nouveau projet pour '+esc(f.nom)+'</h3><div class="seg" role="group" aria-label="Énergie">'+E_ORDER.map(e=>'<button type="button" data-np="'+e+'" class="e-'+e+'" aria-pressed="false">'+ENERGIES[e]+'</button>').join("")+'</div><label class="f">Intitulé<input id="np-int" placeholder="Ex. : multisplit 3 pièces, poêle à granulés séjour"></label><label class="f">Chargé d’affaires<input id="np-ch" list="np-chl" value="Angiolo"><datalist id="np-chl"><option>Angiolo</option><option>Florian</option></datalist></label><button class="primary" id="np-save">Créer le projet</button><button class="btn ghost" data-close>Annuler</button>');
-  let en="airair"; const mark=()=>sh.querySelectorAll("[data-np]").forEach(x=>x.setAttribute("aria-pressed",x.dataset.np===en)); mark();
-  sh.querySelectorAll("[data-np]").forEach(b=>b.addEventListener("click",e=>{ e.stopPropagation(); en=b.dataset.np; mark(); $("np-ch").value=en==="bois"?"Florian":"Angiolo"; }));
+  const sh=sheet('<h3>Nouveau projet pour '+esc(f.nom)+'</h3><div class="seg" role="group" aria-label="Énergie">'+E_ORDER.map(e=>'<button type="button" data-np="'+e+'" class="e-'+e+'" aria-pressed="false">'+ENERGIES[e]+'</button>').join("")+'</div><label class="f">Intitulé<input id="np-int" placeholder="Ex. : multisplit 3 pièces, poêle à granulés séjour"></label><label class="f">Chargé d’affaires<span id="np-chw"></span></label><button class="primary" id="np-save">Créer le projet</button><button class="btn ghost" data-close>Annuler</button>');
+  let en="airair"; const fillCh=()=>{ $("np-chw").innerHTML=chargeSel("np-ch",en,""); }; fillCh(); const mark=()=>sh.querySelectorAll("[data-np]").forEach(x=>x.setAttribute("aria-pressed",x.dataset.np===en)); mark();
+  sh.querySelectorAll("[data-np]").forEach(b=>b.addEventListener("click",e=>{ e.stopPropagation(); en=b.dataset.np; mark(); fillCh(); }));
   sh.querySelector("#np-save").addEventListener("click",async ev=>{ ev.target.disabled=true; const proj={id:"p"+rid()+Date.now().toString(36).slice(-3),energie:en,titre:$("np-int").value.trim(),charge:$("np-ch").value.trim(),etape:"etude",date_creation:today()};
     try{ await addProjet(id,proj); await envoyer({client:f.nom,fiche:f.chemin,type:"historique",texte:"- "+today()+" — Nouveau projet "+ENERGIES[en]+(proj.titre?" : "+proj.titre:"")+(proj.charge?" (chargé d’affaires : "+proj.charge+")":"")}); closeSheet(); location.hash="#p-"+encodeURIComponent(id)+"~"+proj.id; }
     catch(e){ ev.target.disabled=false; failToast(e); } });
@@ -1136,7 +1224,7 @@ function route(force){
   if(!force && h===lastRoute) return; const changed=h!==lastRoute;
   if((h.startsWith("c-")||h.startsWith("p-")) && S.dtabFor!==h){ S.dtab="client"; S.dtabFor=h; }
   lastRoute=h; closeCtx(); S.pid=null; S.curP=null; delete document.documentElement.dataset.proj; { const tc=document.querySelector('meta[name="theme-color"]'); if(tc) tc.setAttribute("content","#16384d"); }
-  if(h.startsWith("c-")) vDossier(decodeURIComponent(h.slice(2))); else if(h.startsWith("p-")){ const [i,pp]=h.slice(2).split("~"); vProjet(decodeURIComponent(i),pp); } else if(h==="accueil") vAccueil(); else if(h==="echeances") vEcheances(); else if(h==="ajouter") vAjouter(); else if(h==="envois") vEnvois(); else if(h==="admin") vAdmin(); else if(h==="fournisseurs") vFournisseurs(); else if(h==="planning") vPlanning(); else vClients();
+  if(h.startsWith("c-")) vDossier(decodeURIComponent(h.slice(2))); else if(h.startsWith("p-")){ const [i,pp]=h.slice(2).split("~"); vProjet(decodeURIComponent(i),pp); } else if(h==="accueil"||h==="planning") vPlan(); else if(h==="echeances") vEcheances(); else if(h==="ajouter") vAjouter(); else if(h==="envois") vEnvois(); else if(h==="admin") vAdmin(); else if(h==="fournisseurs") vFournisseurs(); else if(h==="agenda") vPlanning(); else vClients();
   if(changed) window.scrollTo(0,0);
 }
 let rr=0; function rerender(){ cancelAnimationFrame(rr); rr=requestAnimationFrame(()=>{ if(!S.ready) return; if(lastRoute==="ajouter"&&$("form")) return; if(lastRoute==="admin") return; if(lastRoute==="fournisseurs"&&document.activeElement&&document.activeElement.id==="fq") return; if($("sheetbg")){ pendingRerender=true; return; } const ae=document.activeElement; if(ae&&ae.id==="q") { drawGrid(); return; } if(ae&&ae.matches&&ae.matches("input[type=date]")) return; const y=window.scrollY; const keep=lastRoute; lastRoute=""; route(true); if(lastRoute===keep) window.scrollTo(0,y); }); }
@@ -1152,6 +1240,12 @@ document.addEventListener("click",async e=>{
   if(t.dataset.goto){ location.hash="#"+t.dataset.goto; return; }
   if(t.dataset.efilt){ S.efilt=t.dataset.efilt; document.querySelectorAll("[data-efilt]").forEach(b=>b.setAttribute("aria-pressed",b===t)); drawGrid(); return; }
   if(t.dataset.newproj){ openNewProj(t.dataset.newproj); return; }
+  if(t.dataset.iw!=null){ S.iw=t.dataset.iw==="0"?monday():addDays(S.iw||monday(),Number(t.dataset.iw)); vPlan(); return; }
+  if(t.dataset.ispan){ S.ispan=Number(t.dataset.ispan); vPlan(); return; }
+  if(t.dataset.icell){ openAffecter(t.dataset.icell,t.dataset.day); return; }
+  if(t.dataset.owners){ openOwners(t.dataset.owners); return; }
+  if(t.dataset.inst&&S.curP){ const id=routeIds().id, cur=(S.curP.equipe||[]).map(x=>String(x).toUpperCase()), k=t.dataset.inst; const nv=cur.includes(k)?cur.filter(x=>x!==k):cur.concat([k]); t.setAttribute("aria-pressed",!cur.includes(k));
+    try{ await setProjet(id,S.curP.id,{equipe:nv}); toast("Équipe de pose enregistrée"); rerender(); }catch(err){ failToast(err); rerender(); } return; }
   if(t.dataset.newentretien){ openNewEntretien(t.dataset.newentretien); return; }
   if(t.dataset.open){ closeSheet(); location.hash="#c-"+t.dataset.open; return; }
   if(t.dataset.filt){ S.filt=t.dataset.filt; document.querySelectorAll("[data-filt]").forEach(b=>b.setAttribute("aria-pressed",b===t)); drawGrid(); return; }
