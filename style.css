@@ -215,7 +215,7 @@ textarea{min-height:100px;resize:vertical}
 .env-top b{color:var(--fg);font:600 1rem var(--fc)} .env p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
 
 nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--surface);border-top:1px solid var(--line);padding:6px max(8px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px))}
-.tabs-in{max-width:760px;margin:0 auto;display:grid;grid-template-columns:repeat(6,1fr);gap:2px}
+.tabs-in{max-width:760px;margin:0 auto;display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
 .tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;border-radius:8px;text-decoration:none;color:var(--muted);font:600 .74rem var(--f);position:relative;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tabs a svg{width:24px;height:24px}
 .tabs a[aria-current="page"]{color:var(--fg);background:var(--sunk)}
@@ -270,3 +270,62 @@ label.chk input{width:20px;height:20px}
 .pev.p-cold{border-left-color:var(--cold)}.pev.p-warm{border-left-color:var(--warm)}.pev.p-ok{border-left-color:var(--ok)}.pev.p-hot{border-left-color:var(--hot)}
 .pdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:0}
 .pdot.p-cold{background:var(--cold)}.pdot.p-warm{background:var(--warm)}.pdot.p-ok{background:var(--ok)}.pdot.p-hot{background:var(--hot)}
+
+/* ===== Clients / projets (PAC et poêle bois) ===== */
+.tabs a{font-size:.64rem}
+.sechead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.sechead h2{margin:0}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.pchips{display:flex;gap:5px;flex-wrap:wrap}
+.pchip{display:inline-flex;align-items:center;gap:4px;font:600 .74rem/1 var(--f);padding:4px 8px;border-radius:999px;background:var(--cold-bg);color:var(--cold)}
+.pchip svg{width:12px;height:12px}
+.pchip.bois{background:#ffe4cf;color:#b53a06}
+.pcard{display:flex;gap:12px;align-items:flex-start;text-align:left;width:100%;padding:14px;border-radius:var(--r);border:1px solid var(--line);background:var(--surface);cursor:pointer;position:relative;overflow:hidden}
+.pcard::before{content:"";position:absolute;inset:0 auto 0 0;width:5px;background:var(--cold)}
+.pcard.bois{background:linear-gradient(135deg,#fff7f0 0%,#ffe9d6 100%);border-color:#efb78f;color:#2a130a}
+.pcard.bois::before{background:linear-gradient(180deg,#f59e0b,#ea580c 55%,#b91c1c)}
+.pcard-ic{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--cold-bg);color:var(--cold)}
+.pcard.bois .pcard-ic{background:linear-gradient(160deg,#f59e0b,#dc2626);color:#fff;box-shadow:0 0 14px rgba(234,88,12,.45)}
+.pcard-ic svg{width:26px;height:26px}
+.pcard-b{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.pcard-k{font:600 .78rem var(--f);text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.pcard.bois .pcard-k{color:#a2410a}
+.pcard-t{font:700 1.1rem/1.2 var(--fc);overflow-wrap:anywhere}
+.pcard-s,.pcard-m{font-size:.88rem;color:var(--muted);overflow-wrap:anywhere}
+.pcard.bois .pcard-s,.pcard.bois .pcard-m{color:#7a4a30}
+.pcard.bois .steps i.on{background:linear-gradient(90deg,#f59e0b,#dc2626)}
+.pcard>.stage{flex:none}
+.filters button.fire[aria-pressed="true"],.seg button.fire[aria-pressed="true"]{background:linear-gradient(90deg,#b91c1c,#ea580c);border-color:#ea580c;color:#fff}
+.filters button.fire,.seg button.fire{border-color:#efb78f;color:#b53a06}
+
+.pban{display:flex;gap:16px;align-items:center;padding:16px 18px;border-radius:var(--r);background:var(--ink);color:var(--ink-fg)}
+.pban-ic{flex:none;width:58px;height:58px;border-radius:16px;display:grid;place-items:center;background:rgba(255,255,255,.12)}
+.pban-ic svg{width:34px;height:34px}
+.pban-k{margin:0 0 2px;font:600 .8rem var(--f);text-transform:uppercase;letter-spacing:.06em;opacity:.8}
+.pban .dname{color:inherit;font-size:1.7rem}
+.pban-c{margin:4px 0 0;font-size:.95rem;opacity:.92}
+.pban .linkbtn{color:inherit}
+.pctl{display:flex;flex-direction:column;gap:12px}
+.pctl .dates{margin:0}
+
+/* ===== Charte « feu » : projets poêle bois ===== */
+html[data-proj="bois"]{
+  --bg:#f8ece3; --surface:#fffaf5; --sunk:#f6e3d3; --fg:#2a130a; --muted:#7d5844; --line:#e8cdb9;
+  --ink:#3a1208; --ink-fg:#fff1e3;
+  --cold:#c2410c; --cold-bg:#ffe5d0; --hot:#b91c1c; --hot-bg:#fde2dc; --warm:#c2650a; --warm-bg:#fdecd0; --ok:#4d7c0f; --ok-bg:#ecf5d9;
+}
+@media (prefers-color-scheme:dark){html[data-proj="bois"]:not([data-theme="light"]){
+  --bg:#1a0d08; --surface:#27140c; --sunk:#201009; --fg:#fbe9dc; --muted:#c9a28b; --line:#4a2a1b;
+  --ink:#2a0d05; --ink-fg:#ffe9d6; --cold:#ff8a4c; --cold-bg:#4a2111; --hot:#ff6b57; --hot-bg:#4a1c14; --warm:#ffb347; --warm-bg:#4a3214; --ok:#a3d96a; --ok-bg:#2a3a14}}
+html[data-proj="bois"] .top{background:linear-gradient(90deg,#3a1208 0%,#8a2a0b 55%,#d4500f 100%);box-shadow:0 2px 14px rgba(212,80,15,.45)}
+html[data-proj="bois"] body::before{background:#3a1208}
+html[data-proj="bois"] .pban{background:radial-gradient(circle at 12% 120%,#f59e0b 0,rgba(245,158,11,0) 45%),radial-gradient(circle at 90% 130%,#ef4444 0,rgba(239,68,68,0) 50%),linear-gradient(135deg,#3a1208,#7c2a0a 60%,#b4410c);color:#fff1e3;box-shadow:0 6px 22px rgba(180,65,12,.35)}
+html[data-proj="bois"] .pban-ic{background:linear-gradient(160deg,#fbbf24,#ea580c 60%,#b91c1c);color:#fff;box-shadow:0 0 22px rgba(251,146,60,.7)}
+html[data-proj="bois"] .stagebar button[aria-pressed="true"].st-etude{background:#d97706;border-color:#d97706}
+html[data-proj="bois"] .stagebar button[aria-pressed="true"].st-attente{background:#ea580c;border-color:#ea580c}
+html[data-proj="bois"] .stagebar button[aria-pressed="true"].st-accepte{background:#c2410c;border-color:#c2410c}
+html[data-proj="bois"] .stagebar button[aria-pressed="true"].st-chantier{background:#b91c1c;border-color:#b91c1c}
+html[data-proj="bois"] .dtabs{background:var(--bg)}
+html[data-proj="bois"] .dtabs button[aria-selected="true"]{border-bottom-color:#ea580c;color:#b53a06}
+html[data-proj="bois"] .btn:not(.ghost),html[data-proj="bois"] button.primary{background:linear-gradient(90deg,#b91c1c,#ea580c);border-color:#ea580c;color:#fff}
+html[data-proj="bois"] .steps i.on{background:linear-gradient(90deg,#f59e0b,#dc2626)}

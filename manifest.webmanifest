@@ -3,7 +3,7 @@
  "short_name": "CRM Robine",
  "description": "Dossiers clients, chantiers et échéances",
  "lang": "fr",
- "start_url": "./#accueil",
+ "start_url": "./#clients",
  "scope": "./",
  "display": "standalone",
  "orientation": "any",
