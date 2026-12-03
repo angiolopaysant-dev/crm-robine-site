@@ -463,42 +463,53 @@ function vAccueil(){
   view.innerHTML=h; hydrate(view);
 }
 
-/* ---------- PLANNING des installateurs ---------- */
+/* ---------- PLANNING des installateurs (format demi-journées : matin / après-midi) ---------- */
 function planItems(){
   const out=[]; clients().forEach(f=>projetsOf(f).forEach(p=>{ const deb=pget(f,p,"chantier_debut"); if(!deb) return; let fin=pget(f,p,"chantier_fin")||deb; if(fin<deb) fin=deb; out.push({f,p,deb,fin,eq:(p.equipe||[]).map(x=>String(x).toUpperCase())}); })); return out;
 }
+const initCharge=n=>{ const k=Object.keys(INIT_CH).find(k=>INIT_CH[k]===n); return k||""; };
+function villeOf(f){ const a=(coordOf(f).adresse||"").trim(); if(!a) return ""; const m=a.match(/\b\d{5}\s+([^,]+)/); if(m) return m[1].trim(); const parts=a.split(",").map(x=>x.trim()).filter(Boolean); return parts[parts.length-1]||""; }
+function isoWeek(iso){ const d=new Date(iso+"T12:00:00"); d.setDate(d.getDate()+3-((d.getDay()+6)%7)); const w1=new Date(d.getFullYear(),0,4); return 1+Math.round(((d-w1)/864e5-3+((w1.getDay()+6)%7))/7); }
 function vPlan(){
   setHead("Planning"); setTab("planning");
   const m=S.iw||monday(), n=S.ispan||1, days=[]; for(let w=0;w<n;w++) for(let i=0;i<6;i++) days.push(addDays(m,w*7+i));
   const all=planItems(), td=today(), last=addDays(m,n*7-1);
+  const ord=iso=>Math.round((new Date(iso+"T12:00:00")-new Date(m+"T12:00:00"))/864e5);
+  all.forEach(x=>{ x.s0=ord(x.deb)*2+(x.p.deb_h==="apres-midi"?1:0); x.s1=ord(x.fin)*2+(x.p.fin_h==="matin"?0:1); });
   const lab=x=>x.p.legacy?(projet(x.f).intitule||projet(x.f).type||ENERGIES[x.p.energie]):projLabel(x.f,x.p);
-  const board=(titre,sub,team)=>{
-    let h='<section class="plan-sec"><h2>'+titre+' <small>'+sub+'</small></h2><div class="plan-wrap"><table class="plan"><thead><tr><th class="pn"></th>'+days.map((d,i)=>'<th class="'+(d===td?"today ":"")+(i%6===0&&i>0?"wk":"")+'">'+esc(new Date(d+"T12:00").toLocaleDateString("fr-FR",{weekday:"short"}))+'<small>'+frShort(d)+'</small></th>').join("")+'</tr></thead><tbody>';
-    team.forEach(nm=>{ h+='<tr><th class="pn">'+nm+'</th>'+days.map((d,i)=>{ const its=all.filter(x=>x.eq.includes(nm)&&x.deb<=d&&x.fin>=d);
-      return '<td class="'+(d===td?"today ":"")+(i%6===0&&i>0?"wk":"")+'">'+(its.length?its.map(x=>'<button class="pl-b '+x.p.energie+'" data-hash="#p-'+esc(encodeURIComponent(x.f.id))+'~'+esc(x.p.id)+'" title="'+esc(x.f.nom+" — "+lab(x))+'"><b>'+esc(x.f.nom)+'</b><small>'+esc(lab(x))+'</small></button>').join(""):(S.canEdit?'<button class="pl-add" data-icell="'+nm+'" data-day="'+d+'" aria-label="Affecter un chantier à '+nm+'">+</button>':""))+'</td>'; }).join("")+'</tr>'; });
-    return h+'</tbody></table></div></section>';
-  };
+  const slots=[]; days.forEach(d=>[0,1].forEach(h=>slots.push({d,h,v:ord(d)*2+h})));
+  const cellHtml=x=>'<button class="pl-b '+x.p.energie+'" data-hash="#p-'+esc(encodeURIComponent(x.f.id))+'~'+esc(x.p.id)+'" title="'+esc(x.f.nom+" — "+lab(x))+'"><b>'+esc(x.f.nom)+'</b><span>'+esc(lab(x))+'</span><span>'+esc(villeOf(x.f))+'</span><em>'+esc(initCharge(chargeOf(x.f,x.p)))+'</em></button>';
+  const cls=(sl,i)=>(sl.d===td?"today ":"")+(sl.h===0?"am ":"pm ")+(i>0&&sl.h===0&&(i/2)%6===0?"wk":"");
+  const rows=(team)=>team.map(nm=>{
+    let tr='<tr><th class="pn">'+nm+'</th>', i=0;
+    while(i<slots.length){ const sl=slots[i], its=all.filter(x=>x.eq.includes(nm)&&x.s0<=sl.v&&x.s1>=sl.v);
+      if(its.length===1){ let k=1; while(i+k<slots.length){ const nx=all.filter(x=>x.eq.includes(nm)&&x.s0<=slots[i+k].v&&x.s1>=slots[i+k].v); if(nx.length===1&&nx[0]===its[0]) k++; else break; }
+        tr+='<td colspan="'+k+'" class="'+cls(sl,i)+'">'+cellHtml(its[0])+'</td>'; i+=k; continue; }
+      tr+='<td class="'+cls(sl,i)+'">'+(its.length?its.map(cellHtml).join(""):(S.canEdit?'<button class="pl-add" data-icell="'+nm+'" data-day="'+sl.d+'" data-half="'+sl.h+'" aria-label="Affecter un chantier à '+nm+'">+</button>':""))+'</td>'; i++; }
+    return tr+'</tr>'; }).join("");
+  const colspan=slots.length+1;
+  const head='<tr><th class="pn" rowspan="2"></th>'+days.map((d,i)=>'<th colspan="2" class="dh '+(d===td?"today ":"")+(i%6===0&&i>0?"wk":"")+'">'+esc(new Date(d+"T12:00").toLocaleDateString("fr-FR",{weekday:"long"}))+'<small>'+frShort(d)+'</small></th>').join("")+'</tr><tr>'+slots.map((sl,i)=>'<th class="hh '+cls(sl,i)+'">'+(sl.h===0?"Matin":"Après-midi")+'</th>').join("")+'</tr>';
   const nodate=all.filter(x=>!x.eq.length && x.fin>=m && x.deb<=last);
-  const h1=frShort(m)+" au "+frShort(addDays(m,n*7-2));
-  let h='<div class="plan-bar"><div class="plan-nav"><button class="btn ghost" data-iw="-7">← Précédente</button><button class="btn ghost" data-iw="0">Aujourd’hui</button><button class="btn ghost" data-iw="7">Suivante →</button></div><div class="plan-nav"><strong>Du '+h1+'</strong><div class="seg" style="grid-template-columns:repeat(2,auto)"><button data-ispan="1" aria-pressed="'+(n===1)+'">1 semaine</button><button data-ispan="2" aria-pressed="'+(n===2)+'">2 semaines</button></div></div></div>'+
-    '<div class="legend"><span class="lg airair"></span>PAC air/air<span class="lg aireau"></span>PAC air/eau<span class="lg bois"></span>Poêle bois<span class="hint">· « + » dans une case pour affecter un chantier</span></div>';
-  h+=board("Installateurs PAC","air/air et air/eau",EQUIPE_PAC)+board("Installateurs poêles","poêle bois",EQUIPE_BOIS);
-  if(nodate.length) h+='<section><h2>Chantiers datés sans équipe <small>à affecter</small></h2><div class="chips">'+nodate.map(x=>'<button class="pl-b free '+x.p.energie+'" data-hash="#p-'+esc(encodeURIComponent(x.f.id))+'~'+esc(x.p.id)+'"><b>'+esc(x.f.nom)+'</b><small>'+esc(frShort(x.deb)+(x.fin!==x.deb?" → "+frShort(x.fin):""))+" · "+esc(ENERGIES[x.p.energie])+'</small></button>').join("")+'</div></section>';
+  const sem=isoWeek(m);
+  let h='<div class="plan-bar"><div class="plan-nav"><button class="btn ghost" data-iw="-7">← Précédente</button><button class="btn ghost" data-iw="0">Aujourd’hui</button><button class="btn ghost" data-iw="7">Suivante →</button></div><div class="plan-nav"><strong>Semaine '+sem+(n>1?" et "+(sem+1):"")+' · du '+frShort(m)+' au '+frShort(addDays(m,n*7-2))+'</strong><div class="seg" style="grid-template-columns:repeat(2,auto)"><button data-ispan="1" aria-pressed="'+(n===1)+'">1 semaine</button><button data-ispan="2" aria-pressed="'+(n===2)+'">2 semaines</button></div></div></div>'+
+    '<div class="legend"><span class="lg airair"></span>PAC air/air<span class="lg aireau"></span>PAC air/eau<span class="lg bois"></span>Poêle bois<span class="hint">· chaque case : client, travaux, ville, initiales du chargé d’affaires · « + » pour affecter un chantier</span></div>'+
+    '<div class="plan-wrap"><table class="plan"><thead>'+head+'</thead><tbody><tr class="band pac"><th colspan="'+colspan+'">Installateurs PAC — air/air et air/eau</th></tr>'+rows(EQUIPE_PAC)+'<tr class="band bois"><th colspan="'+colspan+'">POÊLE</th></tr>'+rows(EQUIPE_BOIS)+'</tbody></table></div>';
+  if(nodate.length) h+='<section><h2>Chantiers datés sans équipe <small>à affecter</small></h2><div class="chips">'+nodate.map(x=>'<button class="pl-b free '+x.p.energie+'" data-hash="#p-'+esc(encodeURIComponent(x.f.id))+'~'+esc(x.p.id)+'"><b>'+esc(x.f.nom)+'</b><span>'+esc(frShort(x.deb)+(x.fin!==x.deb?" → "+frShort(x.fin):""))+" · "+esc(ENERGIES[x.p.energie])+'</span></button>').join("")+'</div></section>';
   view.innerHTML=h;
 }
-function openAffecter(nm,day){
+function openAffecter(nm,day,half){
   const bois=EQUIPE_BOIS.includes(nm), team=bois?EQUIPE_BOIS:EQUIPE_PAC;
   const opts=[]; clients().forEach(f=>projetsOf(f).forEach(p=>{ if((p.energie==="bois")!==bois) return; if(stageP(f,p)==="termine") return; opts.push({f,p}); }));
   opts.sort((a,b)=>a.f.nom.localeCompare(b.f.nom,"fr"));
   if(!opts.length){ toast("Aucun projet "+(bois?"poêle":"PAC")+" en cours à affecter"); return; }
-  const sh=sheet('<h3>Affecter un chantier — '+nm+'</h3><label class="f">Projet<select id="af-p">'+opts.map((o,i)=>'<option value="'+i+'">'+esc(o.f.nom+" — "+(o.p.legacy?(projet(o.f).intitule||projet(o.f).type||ENERGIES[o.p.energie]):projLabel(o.f,o.p)))+'</option>').join("")+'</select></label><div class="row2"><label class="f">Début<input type="date" id="af-d" value="'+day+'"></label><label class="f">Fin<input type="date" id="af-f" value="'+day+'"></label></div><div class="f"><span>Équipe</span><div class="equipe" id="af-eq">'+team.map(n=>'<button type="button" class="eqb '+(bois?"bois":"airair")+'" data-afi="'+n+'" aria-pressed="'+(n===nm)+'">'+n+'</button>').join("")+'</div></div><button class="primary" id="af-save">Enregistrer au planning</button><button class="btn ghost" data-close>Annuler</button>');
+  const sh=sheet('<h3>Affecter un chantier — '+nm+'</h3><label class="f">Projet<select id="af-p">'+opts.map((o,i)=>'<option value="'+i+'">'+esc(o.f.nom+" — "+(o.p.legacy?(projet(o.f).intitule||projet(o.f).type||ENERGIES[o.p.energie]):projLabel(o.f,o.p)))+'</option>').join("")+'</select></label><div class="row2"><label class="f">Début<input type="date" id="af-d" value="'+day+'"></label><label class="f">&nbsp;<select id="af-dh"><option value="matin"'+(half==="1"?"":" selected")+'>Matin</option><option value="apres-midi"'+(half==="1"?" selected":"")+'>Après-midi</option></select></label></div><div class="row2"><label class="f">Fin<input type="date" id="af-f" value="'+day+'"></label><label class="f">&nbsp;<select id="af-fh"><option value="matin">Matin</option><option value="apres-midi" selected>Après-midi</option></select></label></div><div class="f"><span>Équipe</span><div class="equipe" id="af-eq">'+team.map(n=>'<button type="button" class="eqb '+(bois?"bois":"airair")+'" data-afi="'+n+'" aria-pressed="'+(n===nm)+'">'+n+'</button>').join("")+'</div></div><button class="primary" id="af-save">Enregistrer au planning</button><button class="btn ghost" data-close>Annuler</button>');
   sh.querySelectorAll("[data-afi]").forEach(b=>b.addEventListener("click",e=>{ e.stopPropagation(); b.setAttribute("aria-pressed",b.getAttribute("aria-pressed")!=="true"); }));
-  const pre=()=>{ const o=opts[Number($("af-p").value)]; const cd=pget(o.f,o.p,"chantier_debut"); if(cd){ $("af-d").value=cd; $("af-f").value=pget(o.f,o.p,"chantier_fin")||cd; } sh.querySelectorAll("[data-afi]").forEach(b=>b.setAttribute("aria-pressed",(o.p.equipe||[]).map(x=>String(x).toUpperCase()).concat(cd?[]:[nm]).includes(b.dataset.afi))); };
+  const pre=()=>{ const o=opts[Number($("af-p").value)]; const cd=pget(o.f,o.p,"chantier_debut"); if(cd){ $("af-d").value=cd; $("af-f").value=pget(o.f,o.p,"chantier_fin")||cd; $("af-dh").value=o.p.deb_h||"matin"; $("af-fh").value=o.p.fin_h||"apres-midi"; } sh.querySelectorAll("[data-afi]").forEach(b=>b.setAttribute("aria-pressed",(o.p.equipe||[]).map(x=>String(x).toUpperCase()).concat(cd?[]:[nm]).includes(b.dataset.afi))); };
   $("af-p").addEventListener("change",pre);
   sh.querySelector("#af-save").addEventListener("click",async ev=>{ const o=opts[Number($("af-p").value)], d1=$("af-d").value, d2=$("af-f").value||d1; if(!d1){ toast("Indique le début"); return; } if(d2<d1){ toast("La fin est avant le début"); return; }
     const eq=[...sh.querySelectorAll("[data-afi]")].filter(b=>b.getAttribute("aria-pressed")==="true").map(b=>b.dataset.afi); if(!eq.length){ toast("Choisis au moins un installateur"); return; }
     ev.target.disabled=true;
-    try{ await setProjet(o.f.id,o.p.id,{chantier_debut:d1,chantier_fin:d2,equipe:eq});
+    try{ await setProjet(o.f.id,o.p.id,{chantier_debut:d1,chantier_fin:d2,deb_h:$("af-dh").value,fin_h:$("af-fh").value,equipe:eq});
       await envoyer({client:o.f.nom,fiche:o.f.chemin,type:"historique",texte:"- "+today()+" — ["+ENERGIES[o.p.energie]+"] Chantier prévu du "+d1+" au "+d2+" avec "+eq.join(", ")});
       closeSheet(); toast("Ajouté au planning"); rerender(); }catch(e){ ev.target.disabled=false; failToast(e); } });
 }
@@ -607,7 +618,7 @@ function vProjet(id,pid){
     '<p class="pban-c"><button class="linkbtn" data-hash="#c-'+esc(encodeURIComponent(id))+'">'+esc(f.nom)+'</button>'+(fm.contact||adr?' — '+esc([fm.contact,adr].filter(Boolean).join(", ")):"")+(S.canEdit?' <button class="linkbtn" data-editproj="'+esc(id)+'">modifier le projet</button>':"")+'</p></div><div class="pban-art">'+E_ART[p.energie]+'</div></section>'+
     '<section class="pctl"><div class="stagebar five" role="group" aria-label="Étape du projet">'+STAGES5.map(([k,l])=>'<button class="st-'+k+'" data-stage="'+k+'" aria-pressed="'+(st===k)+'"'+ro+'>'+l+'</button>').join("")+'</div>'+
     (st==="termine"?'<p class="fini">Chantier fini : le matériel est rangé dans le parc du client. Le projet et tous ses fichiers restent ici, en archives.</p>':'')+
-    '<div class="dates"><label>Création du dossier<input type="date" data-date="date_creation" value="'+esc(cr)+'"'+ro+'></label><label>Signature du devis<input type="date" data-date="date_signature" value="'+esc(sg)+'"'+ro+'></label><label>Début de chantier<input type="date" data-date="chantier_debut" value="'+esc(pget(f,p,"chantier_debut")||"")+'"'+ro+'></label><label>Fin de chantier<input type="date" data-date="chantier_fin" value="'+esc(pget(f,p,"chantier_fin")||"")+'"'+ro+'></label></div>'+equipeBlock(p)+contactActions(fm)+'</section>';
+    '<div class="dates"><label>Création du dossier<input type="date" data-date="date_creation" value="'+esc(cr)+'"'+ro+'></label><label>Signature du devis<input type="date" data-date="date_signature" value="'+esc(sg)+'"'+ro+'></label><label>Début de chantier<input type="date" data-date="chantier_debut" value="'+esc(pget(f,p,"chantier_debut")||"")+'"'+ro+'></label><label>Fin de chantier<input type="date" data-date="chantier_fin" value="'+esc(pget(f,p,"chantier_fin")||"")+'"'+ro+'></label></div><div class="dates half"><label>Début : demi-journée<select data-half="deb_h"'+ro+'><option value="matin"'+(p.deb_h==="apres-midi"?"":" selected")+'>Matin</option><option value="apres-midi"'+(p.deb_h==="apres-midi"?" selected":"")+'>Après-midi</option></select></label><label>Fin : demi-journée<select data-half="fin_h"'+ro+'><option value="matin"'+(p.fin_h==="matin"?" selected":"")+'>Matin</option><option value="apres-midi"'+(p.fin_h==="matin"?"":" selected")+'>Après-midi</option></select></label></div>'+equipeBlock(p)+contactActions(fm)+'</section>';
   h+=projetInfo(f,p);
   h+=newsBlocks(f,id);
   if(!PTABS.some(t=>t[0]===S.dtab)) S.dtab="client";
@@ -1242,7 +1253,7 @@ document.addEventListener("click",async e=>{
   if(t.dataset.newproj){ openNewProj(t.dataset.newproj); return; }
   if(t.dataset.iw!=null){ S.iw=t.dataset.iw==="0"?monday():addDays(S.iw||monday(),Number(t.dataset.iw)); vPlan(); return; }
   if(t.dataset.ispan){ S.ispan=Number(t.dataset.ispan); vPlan(); return; }
-  if(t.dataset.icell){ openAffecter(t.dataset.icell,t.dataset.day); return; }
+  if(t.dataset.icell){ openAffecter(t.dataset.icell,t.dataset.day,t.dataset.half); return; }
   if(t.dataset.owners){ openOwners(t.dataset.owners); return; }
   if(t.dataset.inst&&S.curP){ const id=routeIds().id, cur=(S.curP.equipe||[]).map(x=>String(x).toUpperCase()), k=t.dataset.inst; const nv=cur.includes(k)?cur.filter(x=>x!==k):cur.concat([k]); t.setAttribute("aria-pressed",!cur.includes(k));
     try{ await setProjet(id,S.curP.id,{equipe:nv}); toast("Équipe de pose enregistrée"); rerender(); }catch(err){ failToast(err); rerender(); } return; }
@@ -1284,6 +1295,7 @@ document.addEventListener("change",async e=>{
     try{ await patchCur(id,{[k]:el.value}); toast("Date enregistrée");
       if(f && el.value && /chantier/.test(k)) await envoyer({client:f.nom,fiche:f.chemin,type:"historique",texte:"- "+today()+" — "+(S.curP&&!S.curP.legacy?"["+ENERGIES[S.curP.energie]+"] ":"")+(k==="chantier_debut"?"Début de chantier prévu le ":"Fin de chantier prévue le ")+el.value});
       rerender(); }catch(err){ failToast(err); } return; }
+  if(el.dataset.half&&S.curP){ try{ await setProjet(routeIds().id,S.curP.id,{[el.dataset.half]:el.value}); toast("Planning mis à jour"); rerender(); }catch(err){ failToast(err); } return; }
   if(el.dataset.cover && el.files[0]){ const id=el.dataset.cover; toast("Envoi de la photo…"); const out=await addDocs(id,"photo",[el.files[0]]); if(out[0]){ try{ await setDossier(id,{photo:out[0].fichier}); }catch(err){ failToast(err); } rerender(); } return; }
   if(el.dataset.up && el.files.length){ const files=[...el.files]; el.value=""; toast("Envoi de "+files.length+" fichier"+(files.length>1?"s":"")+"…"); await addDocs(el.dataset.for,el.dataset.up,files); return; }
 });
