@@ -479,7 +479,8 @@ function vPlan(){
   all.forEach(x=>{ x.s0=ord(x.deb)*2+(x.p.deb_h==="apres-midi"?1:0); x.s1=ord(x.fin)*2+(x.p.fin_h==="matin"?0:1); });
   const lab=x=>x.p.legacy?(projet(x.f).intitule||projet(x.f).type||ENERGIES[x.p.energie]):projLabel(x.f,x.p);
   const slots=[]; days.forEach(d=>[0,1].forEach(h=>slots.push({d,h,v:ord(d)*2+h})));
-  const cellHtml=x=>'<button class="pl-b '+x.p.energie+'" data-hash="#p-'+esc(encodeURIComponent(x.f.id))+'~'+esc(x.p.id)+'" title="'+esc(x.f.nom+" — "+lab(x))+'"><b>'+esc(x.f.nom)+'</b><span>'+esc(lab(x))+'</span><span>'+esc(villeOf(x.f))+'</span><em>'+esc(initCharge(chargeOf(x.f,x.p)))+'</em></button>';
+  const tone=id=>{ let h=0; for(const c of String(id)) h=(h*31+c.charCodeAt(0))%97; return h%3; };
+  const cellHtml=x=>'<button class="pl-b '+x.p.energie+' t'+tone(x.f.id)+'" data-hash="#p-'+esc(encodeURIComponent(x.f.id))+'~'+esc(x.p.id)+'" title="'+esc(x.f.nom+" — "+lab(x))+'"><b>'+esc(x.f.nom)+'</b><span>'+esc(lab(x))+'</span><span>'+esc(villeOf(x.f))+'</span><em>'+esc(initCharge(chargeOf(x.f,x.p)))+'</em></button>';
   const cls=(sl,i)=>(sl.d===td?"today ":"")+(sl.h===0?"am ":"pm ")+(i>0&&sl.h===0&&(i/2)%6===0?"wk":"");
   const rows=(team)=>team.map(nm=>{
     let tr='<tr><th class="pn">'+nm+'</th>', i=0;
@@ -533,7 +534,43 @@ function drawGrid(){
   hydrate(g);
 }
 
-/* ---------- ÉCHÉANCES (30 jours) ---------- */
+/* ---------- ÉCHÉANCES (30 jours) : une bulle par personne, classées par type ---------- */
+const bp=(inner,w)=>'<svg class="bp" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="ct" d="M4 10h6M4 10v6M60 54h-6M60 54v-6M4 54h6M4 54v-6M60 10h-6M60 10v6"/><circle class="ct" cx="32" cy="32" r="27" stroke-dasharray="2 3"/>'+inner+'</svg>';
+const ECH_CATS=[
+ {k:"retard",t:"À rattraper",c1:"#b3261e",c2:"#e8603c",ic:bp('<circle cx="32" cy="33" r="14"/><path d="M32 24v10l7 4M27 14h10"/>')},
+ {k:"relance",t:"Relances clients",c1:"#0e6b8f",c2:"#3bb4d6",ic:bp('<path d="M20 16h8l3 9-5 3a21 21 0 0010 10l3-5 9 3v8a4 4 0 01-4 4A32 32 0 0116 20a4 4 0 014-4z"/><path d="M40 14a10 10 0 019 9M40 20a5 5 0 014 4"/>')},
+ {k:"devis",t:"Devis & études",c1:"#5b3fb0",c2:"#9a86e6",ic:bp('<path d="M18 12h20l8 8v32H18z"/><path d="M38 12v8h8M24 28h16M24 34h12M24 40h8"/><path d="M42 50l10-10 4 4-10 10-5 1z"/>')},
+ {k:"aides",t:"Aides & financement",c1:"#177a4a",c2:"#52c08a",ic:bp('<circle cx="32" cy="32" r="16"/><path d="M38 25a8 8 0 00-12 2M24 31h13M24 36h13M26 39a8 8 0 0012 2"/>')},
+ {k:"commande",t:"Commandes & livraisons",c1:"#8a5a12",c2:"#d9a441",ic:bp('<path d="M12 22l20-9 20 9v22L32 53 12 44z"/><path d="M12 22l20 9 20-9M32 31v22M22 17l20 9"/>')},
+ {k:"pose",t:"Poses & chantiers",c1:"#eb620b",c2:"#f6a05a",ic:bp('<path d="M10 52h44M16 52V30l16-12 16 12v22"/><path d="M26 52V38h12v14M10 30l22-18 22 18"/>')},
+ {k:"technique",t:"Technique & dossiers chantier",c1:"#2d4a5a",c2:"#6d93a8",ic:bp('<path d="M14 50L38 26M34 14a10 10 0 0012 12l-8 8-12-12z"/><path d="M44 50l6-6M20 44l-4 4"/>')},
+ {k:"compta",t:"Compta & facturation",c1:"#7a3d62",c2:"#c07fa6",ic:bp('<path d="M18 12h28v40l-5-3-4 3-5-3-5 3-4-3-5 3z"/><path d="M24 22h16M24 29h16M24 36h10"/>')},
+ {k:"entretien",t:"Entretien & SAV",c1:"#2a6f6a",c2:"#79c4bb",ic:bp('<circle cx="32" cy="32" r="8"/><path d="M32 12v8M32 44v8M12 32h8M44 32h8M18 18l6 6M40 40l6 6M46 18l-6 6M24 40l-6 6"/>')},
+ {k:"rdv",t:"Rendez-vous",c1:"#3b57a6",c2:"#7e98e0",ic:bp('<rect x="12" y="16" width="40" height="36" rx="3"/><path d="M12 26h40M22 12v8M42 12v8M22 34h6M32 34h6M22 42h6"/>')},
+ {k:"autre",t:"Autres",c1:"#5f6b74",c2:"#a3adb5",ic:bp('<circle cx="20" cy="32" r="3"/><circle cx="32" cy="32" r="3"/><circle cx="44" cy="32" r="3"/>')}
+];
+const ECH_PEOPLE=[{n:"Nicolas Douville",c1:"#4b3fae",c2:"#8f7fe3"},{n:"Jeremy Lecanu",c1:"#0f7b7b",c2:"#46bfae"},{n:"Angiolo Paysant",c1:"#8c5a36",c2:"#e29a5a"},{n:"Florian Delasalle",c1:"#8a1c12",c2:"#f0643a"},{n:"",c1:"#56636d",c2:"#a9b4bc"}];
+const noAcc=t=>String(t||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
+function echCat(i){
+  if(i.kind==="Chantier") return "pose"; if(i.kind==="Agenda") return "rdv";
+  const t=noAcc(i.txt);
+  if(/\b(aide|aides|prime|cee|maprimerenov|edf|simulat|financ|eco-?ptz|pret)/.test(t)) return "aides";
+  if(/relanc|rappeler|appeler|recontact|telephon|attente client|reponse|repondre|prevenir|confirmer avec/.test(t)) return "relance";
+  if(/entretien|\bsav\b|maintenance|mise en service|garantie/.test(t)) return "entretien";
+  if(/command|livraison|livrer|\bar\b|accuse|fournisseur|sonepar|ouest isol|delai/.test(t)) return "commande";
+  if(/factur|compta|solde|recap|envoi compta|reglement|acompte|chloe|aurelie/.test(t)) return "compta";
+  if(/dossier chantier|schema|alimentation|circulateur|notice|calibre|section|disjoncteur|dimension.*(circ|chauff)|liaison|technique|releve/.test(t)) return "technique";
+  if(/devis|etude|chiffrage|dimensionnement|note de dim|visite|rdv|rendez-vous|proposition|metre/.test(t)) return "devis";
+  if(/date de pose|pose|chantier|planning|installation|travaux/.test(t)) return "pose";
+  return "autre";
+}
+function echOwner(i){
+  if(!i.f) return "";
+  const ow=ownersOf(i.f); if(!ow.length) return "";
+  const bois=ow.find(o=>o.e==="bois"), pac=ow.find(o=>o.e!=="bois");
+  if(bois&&(!pac||/po[eê]le|bois|granul|insert/i.test(i.txt||""))) return bois.name;
+  return (pac||bois).name;
+}
 function vEcheances(){
   setHead("Échéances à 1 mois"); setTab("echeances");
   const t=today(), lim=addDays(t,31), marks=doneMarks(), items=[];
@@ -543,17 +580,29 @@ function vEcheances(){
     if(d.chantier_fin && d.chantier_fin>=t && d.chantier_fin<=lim) items.push({edit:"chantier:"+f.id,date:d.chantier_fin,f,nom:f.nom,txt:"Fin de chantier prévue",kind:"Chantier"});
   });
   S.agenda.forEach(e=>{ const dt=evDate(e); if(!dt||dt<t||dt>lim) return; const f=evClient(e); if(f) items.push({edit:"agenda:"+agKey(e),date:dt,f,nom:f.nom,txt:(evTime(e)?evTime(e)+" — ":"")+e.sujet,kind:"Agenda"}); });
+  items.forEach(i=>{ i.who=echOwner(i); i.cat=echCat(i); });
+  const st=i=>!i.date?"":i.date<t?"hot":i.date===t?"warm":"";
   const late=items.filter(i=>i.date&&i.date<t).length, tod=items.filter(i=>i.date===t).length, up=items.filter(i=>i.date>t).length;
   let h='<div class="gauge"><div class="g-hot"><b>'+late+'</b><span>en retard</span></div><div class="g-warm"><b>'+tod+'</b><span>aujourd’hui</span></div><div class="g-cold"><b>'+up+'</b><span>d’ici le '+frShort(lim)+'</span></div></div>';
-  const by={}; items.forEach(i=>{ const k=i.f?i.f.id:"_"+slug(i.nom); (by[k]=by[k]||{f:i.f,nom:i.nom,list:[]}).list.push(i); });
-  const groups=Object.values(by).map(g=>{ g.list.sort((a,b)=>(a.date||"9").localeCompare(b.date||"9")); g.first=g.list[0].date||"9"; return g; }).sort((a,b)=>a.first.localeCompare(b.first));
-  if(!groups.length) h+='<p class="empty">Rien d’ici un mois. Ajoute des dates de chantier dans les dossiers, ou des rappels depuis « Noter ».</p>';
-  groups.forEach(g=>{
-    h+='<section class="month"><h2>'+(g.f?'<button class="linkbtn" data-open="'+esc(g.f.id)+'" style="font:inherit">'+esc(g.nom)+'</button>':esc(g.nom))+(g.f?' <small>'+esc(projet(g.f).intitule||"")+'</small>':"")+'</h2><ul class="list">'+
-      g.list.map(i=>{ const st=!i.date?"":i.date<t?"hot":i.date===t?"warm":""; const done=i.rem&&marks.has(i.rem.id);
-        return '<li class="due '+st+(done?" done":"")+'" data-edit="'+esc(i.edit||"")+'"><span class="due-d">'+esc(i.date?relDay(i.date):"sans date")+'</span><div class="due-b"><span class="due-k">'+esc(i.kind)+'</span><br>'+inline(i.txt)+'</div>'+
-          (i.rem?'<button class="tick" aria-pressed="'+!!done+'" aria-label="Marquer comme fait" data-tick="'+esc(i.rem.id)+'" '+(done||!S.canEdit?"disabled":"")+'>'+(done?ICON_OK:"")+'</button>':"")+'</li>'; }).join("")+'</ul></section>';
-  });
+  const sel=S.ech===undefined?"*":S.ech;
+  const people=ECH_PEOPLE.filter(p=>p.n||items.some(i=>!i.who));
+  const cnt=w=>items.filter(i=>w==="*"||i.who===w);
+  const bub=(p,k)=>{ const l=cnt(k); const hot=l.filter(i=>st(i)==="hot").length, wm=l.filter(i=>st(i)==="warm").length;
+    const name=k==="*"?"Toute l’équipe":(p.n||"Sans responsable"), ini=k==="*"?"ÉQ":(p.n?initials(p.n):"?");
+    const cats=ECH_CATS.map(c=>[c,l.filter(i=>i.cat===c.k).length]).filter(x=>x[1]);
+    return '<button class="pbub'+(sel===k?" on":"")+'" data-ech="'+esc(k)+'" style="--c1:'+p.c1+';--c2:'+p.c2+'" aria-pressed="'+(sel===k)+'"><span class="pb-art">'+bp('<circle cx="32" cy="32" r="13"/><path d="M32 12v8M32 44v8M12 32h8M44 32h8" class="ct"/>')+'<b>'+esc(ini)+'</b></span><span class="pb-n">'+esc(name)+'</span><span class="pb-c"><strong>'+l.length+'</strong> échéance'+(l.length>1?"s":"")+'</span><span class="pb-s">'+(hot?'<i class="hot">'+hot+' en retard</i>':"")+(wm?'<i class="warm">'+wm+' aujourd’hui</i>':"")+(!hot&&!wm?'<i>rien d’urgent</i>':"")+'</span><span class="pb-k">'+cats.slice(0,4).map(x=>'<em style="--c1:'+x[0].c1+';--c2:'+x[0].c2+'">'+x[1]+' '+esc(x[0].t.split(" ")[0].toLowerCase())+'</em>').join("")+'</span></button>'; };
+  h+='<div class="pbubs">'+bub({c1:"#1f3a4d",c2:"#4f7d99"},"*")+people.map(p=>bub(p,p.n)).join("")+'</div>';
+  const cur=cnt(sel);
+  const who=p=>{ const x=ECH_PEOPLE.find(y=>y.n===p); return x||ECH_PEOPLE[4]; };
+  if(!cur.length) h+='<p class="empty">Rien d’ici un mois pour '+(sel==="*"?"l’équipe":esc(sel||"cette ligne"))+'. Ajoute des dates de chantier dans les dossiers, ou des rappels depuis « Noter ».</p>';
+  else{
+    h+='<div class="ccats">'+ECH_CATS.map(c=>{ const l=cur.filter(i=>i.cat===c.k).sort((a,b)=>(a.date||"9").localeCompare(b.date||"9")); if(!l.length) return "";
+      const hot=l.filter(i=>st(i)==="hot").length;
+      return '<section class="ccat" style="--c1:'+c.c1+';--c2:'+c.c2+'"><header><span class="cc-ic">'+c.ic+'</span><h2>'+esc(c.t)+'</h2><span class="cc-n">'+l.length+(hot?' · <b>'+hot+' en retard</b>':"")+'</span></header><ul class="list">'+
+        l.map(i=>{ const done=i.rem&&marks.has(i.rem.id);
+          return '<li class="due '+st(i)+(done?" done":"")+'" data-edit="'+esc(i.edit||"")+'"><span class="due-d">'+esc(i.date?relDay(i.date):"sans date")+'</span><div class="due-b"><span class="due-k">'+(i.f?'<button class="linkbtn" data-open="'+esc(i.f.id)+'">'+esc(i.nom)+'</button>':esc(i.nom))+(sel==="*"&&i.who?' <span class="wtag" style="--c1:'+who(i.who).c1+';--c2:'+who(i.who).c2+'">'+esc(initials(i.who))+'</span>':"")+'</span><br>'+inline(i.txt)+'</div>'+
+          (i.rem?'<button class="tick" aria-pressed="'+!!done+'" aria-label="Marquer comme fait" data-tick="'+esc(i.rem.id)+'" '+(done||!S.canEdit?"disabled":"")+'>'+(done?ICON_OK:"")+'</button>':"")+'</li>'; }).join("")+'</ul></section>'; }).join("")+'</div>';
+  }
   view.innerHTML=h;
 }
 
@@ -1250,6 +1299,7 @@ document.addEventListener("click",async e=>{
   if(t.dataset.mail){ openMail(t.dataset.mail); return; }
   if(t.dataset.hash){ closeSheet(); location.hash=t.dataset.hash; return; }
   if(t.dataset.goto){ location.hash="#"+t.dataset.goto; return; }
+  if(t.dataset.ech!==undefined){ S.ech=t.dataset.ech; const y=window.scrollY; vEcheances(); window.scrollTo(0,y); return; }
   if(t.dataset.efilt){ S.efilt=t.dataset.efilt; document.querySelectorAll("[data-efilt]").forEach(b=>b.setAttribute("aria-pressed",b===t)); drawGrid(); return; }
   if(t.dataset.newproj){ openNewProj(t.dataset.newproj); return; }
   if(t.dataset.iw!=null){ S.iw=t.dataset.iw==="0"?monday():addDays(S.iw||monday(),Number(t.dataset.iw)); vPlan(); return; }
