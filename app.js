@@ -475,6 +475,7 @@ function vPlan(){
   const m=S.iw||monday(), n=S.ispan||1, days=[]; for(let w=0;w<n;w++) for(let i=0;i<6;i++) days.push(addDays(m,w*7+i));
   const all=planItems(), td=today(), last=addDays(m,n*7-1);
   const ord=iso=>Math.round((new Date(iso+"T12:00:00")-new Date(m+"T12:00:00"))/864e5);
+  const s0n=(x,nm)=>{ const d=x.p.equipe_deb&&x.p.equipe_deb[nm]; return d&&d>x.deb?ord(d)*2:x.s0; };
   all.forEach(x=>{ x.s0=ord(x.deb)*2+(x.p.deb_h==="apres-midi"?1:0); x.s1=ord(x.fin)*2+(x.p.fin_h==="matin"?0:1); });
   const lab=x=>x.p.legacy?(projet(x.f).intitule||projet(x.f).type||ENERGIES[x.p.energie]):projLabel(x.f,x.p);
   const slots=[]; days.forEach(d=>[0,1].forEach(h=>slots.push({d,h,v:ord(d)*2+h})));
@@ -482,8 +483,8 @@ function vPlan(){
   const cls=(sl,i)=>(sl.d===td?"today ":"")+(sl.h===0?"am ":"pm ")+(i>0&&sl.h===0&&(i/2)%6===0?"wk":"");
   const rows=(team)=>team.map(nm=>{
     let tr='<tr><th class="pn">'+nm+'</th>', i=0;
-    while(i<slots.length){ const sl=slots[i], its=all.filter(x=>x.eq.includes(nm)&&x.s0<=sl.v&&x.s1>=sl.v);
-      if(its.length===1){ let k=1; while(i+k<slots.length){ const nx=all.filter(x=>x.eq.includes(nm)&&x.s0<=slots[i+k].v&&x.s1>=slots[i+k].v); if(nx.length===1&&nx[0]===its[0]) k++; else break; }
+    while(i<slots.length){ const sl=slots[i], its=all.filter(x=>x.eq.includes(nm)&&s0n(x,nm)<=sl.v&&x.s1>=sl.v);
+      if(its.length===1){ let k=1; while(i+k<slots.length){ const nx=all.filter(x=>x.eq.includes(nm)&&s0n(x,nm)<=slots[i+k].v&&x.s1>=slots[i+k].v); if(nx.length===1&&nx[0]===its[0]) k++; else break; }
         tr+='<td colspan="'+k+'" class="'+cls(sl,i)+'">'+cellHtml(its[0])+'</td>'; i+=k; continue; }
       tr+='<td class="'+cls(sl,i)+'">'+(its.length?its.map(cellHtml).join(""):(S.canEdit?'<button class="pl-add" data-icell="'+nm+'" data-day="'+sl.d+'" data-half="'+sl.h+'" aria-label="Affecter un chantier à '+nm+'">+</button>':""))+'</td>'; i++; }
     return tr+'</tr>'; }).join("");
