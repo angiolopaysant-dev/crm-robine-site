@@ -9,7 +9,7 @@ const STAGES = [["etude","En étude"],["attente","Attente retour client"],["acce
 const STAGE_L = {etude:"En étude",attente:"Attente client",accepte:"Accepté",chantier:"En chantier",termine:"Chantier fini"};
 const STAGES5 = STAGES.concat([["termine","Chantier fini"]]);
 const CATS = {preprojet:"Pré-projet",devis:"Devis",admin:"Administratif",technique:"Technique",photo:"Photo",chantier:"Dossier chantier"};
-const TYPES = {rappel:"Rappel",historique:"Note",devis:"Devis",installation:"Matériel",fiche:"Fiche",fournisseur:"Fournisseur","dossier-chantier":"Dossier chantier"};
+const TYPES = {rappel:"Rappel",historique:"Note",devis:"Devis",installation:"Matériel",fiche:"Fiche",fournisseur:"Fournisseur","dossier-chantier":"Dossier chantier","dossier-signe":"Dossier signé","fiche-commande":"Fiche matériel"};
 const ROLES = {admin:"Administrateur",edition:"Modification",lecture:"Lecture seule"};
 const SOURCE = "site CRM";
 const ENERGIES = {airair:"PAC air/air",aireau:"PAC air/eau",bois:"Poêle bois"};
@@ -522,7 +522,7 @@ function vClients(){
   let h='<section><h2>Clients <small>un dossier par client, avec ses projets PAC ou poêle bois. Clic droit (ou appui long) pour modifier.</small></h2><div style="display:flex;flex-direction:column;gap:10px;margin-bottom:12px"><div class="search"><input type="search" id="q" placeholder="Chercher : nom, ville, téléphone, référence, poêle…" value="'+esc(S.q)+'" aria-label="Chercher un client"></div>'+
     '<div class="filters" role="group" aria-label="Filtrer par énergie"><button data-efilt="tous" aria-pressed="'+(S.efilt==="tous")+'">Toutes énergies</button><button data-efilt="airair" class="e-airair" aria-pressed="'+(S.efilt==="airair")+'">PAC air/air '+ec.airair+'</button><button data-efilt="aireau" class="e-aireau" aria-pressed="'+(S.efilt==="aireau")+'">PAC air/eau '+ec.aireau+'</button><button data-efilt="bois" class="e-bois" aria-pressed="'+(S.efilt==="bois")+'">Poêle bois '+ec.bois+'</button></div>'+
     '<div class="filters" role="group" aria-label="Filtrer par étape"><button data-filt="tous" aria-pressed="'+(S.filt==="tous")+'">Tous</button>'+STAGES5.map(([k,l])=>'<button data-filt="'+k+'" aria-pressed="'+(S.filt===k)+'">'+l+' '+(counts[k]||0)+'</button>').join("")+'</div></div><div class="grid" id="grid"></div>'+
-    (S.canEdit?'<p style="margin-top:12px"><button class="btn ghost" data-new="fiche">+ Nouveau client</button></p>':"")+'</section>';
+    (S.canEdit?'<p style="margin-top:12px"><button class="btn ghost" data-new="fiche">+ Nouveau client</button> <button class="btn" data-hash="#signe">Dossier signé en un clic</button></p>':"")+'</section>';
   view.innerHTML=h; drawGrid(); hydrate(view);
   $("q").addEventListener("input",e=>{ S.q=e.target.value; drawGrid(); });
 }
@@ -607,7 +607,8 @@ function vEcheances(){
 }
 
 /* ---------- DOSSIER ---------- */
-const PTABS=[["client","Client"],["preprojet","Pré-projet"],["devis","Devis & équipement"],["chantier","Dossier chantier"],["admin","Admin & technique"],["photos","Photos"]];
+const PTABS_BASE=[["client","Client"],["preprojet","Pré-projet"],["devis","Devis & équipement"],["chantier","Dossier chantier"],["admin","Admin & technique"],["photos","Photos"]];
+const ptabs=()=>PTABS_BASE.concat(S.curP&&S.curP.energie==="aireau"?[["aides","Aides"]]:[]);
 const IC={tel:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 01-2.2 2 19.8 19.8 0 01-8.6-3.1 19.5 19.5 0 01-6-6A19.8 19.8 0 012.1 4.2 2 2 0 014.1 2h3a2 2 0 012 1.7c.1.9.4 1.8.7 2.7a2 2 0 01-.5 2.1L8 9.8a16 16 0 006 6l1.3-1.3a2 2 0 012.1-.4c.9.3 1.8.6 2.7.7a2 2 0 011.7 2z"/></svg>',
   mail:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 6l-10 7L2 6"/></svg>',
   map:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7-6.2 7-12a7 7 0 10-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>'};
@@ -671,9 +672,9 @@ function vProjet(id,pid){
     '<div class="dates"><label>Création du dossier<input type="date" data-date="date_creation" value="'+esc(cr)+'"'+ro+'></label><label>Signature du devis<input type="date" data-date="date_signature" value="'+esc(sg)+'"'+ro+'></label><label>Début de chantier<input type="date" data-date="chantier_debut" value="'+esc(pget(f,p,"chantier_debut")||"")+'"'+ro+'></label><label>Fin de chantier<input type="date" data-date="chantier_fin" value="'+esc(pget(f,p,"chantier_fin")||"")+'"'+ro+'></label></div><div class="dates half"><label>Début : demi-journée<select data-half="deb_h"'+ro+'><option value="matin"'+(p.deb_h==="apres-midi"?"":" selected")+'>Matin</option><option value="apres-midi"'+(p.deb_h==="apres-midi"?" selected":"")+'>Après-midi</option></select></label><label>Fin : demi-journée<select data-half="fin_h"'+ro+'><option value="matin"'+(p.fin_h==="matin"?" selected":"")+'>Matin</option><option value="apres-midi"'+(p.fin_h==="matin"?"":" selected")+'>Après-midi</option></select></label></div>'+equipeBlock(p)+contactActions(fm)+'</section>';
   h+=projetInfo(f,p);
   h+=newsBlocks(f,id);
-  if(!PTABS.some(t=>t[0]===S.dtab)) S.dtab="client";
-  const n={preprojet:docsOf(id,"preprojet").length+(p.legacy?linkedNotes(f).length:0), devis:docsOf(id,"devis").length, chantier:docsOf(id,"chantier").length, admin:docsOf(id,"admin").length+docsOf(id,"technique").length, photos:docsOf(id,"photo").length};
-  h+='<div class="dtabs" role="tablist">'+PTABS.map(([k,l])=>'<button role="tab" data-dtab="'+k+'" aria-selected="'+(S.dtab===k)+'">'+l+(n[k]?'<span class="n">'+n[k]+'</span>':"")+'</button>').join("")+'</div><div id="dpane"></div>';
+  if(!ptabs().some(t=>t[0]===S.dtab)) S.dtab="client";
+  const n={preprojet:docsOf(id,"preprojet").length+(p.legacy?linkedNotes(f).length:0), devis:docsOf(id,"devis").length, chantier:docsOf(id,"chantier").length, admin:docsOf(id,"admin").length+docsOf(id,"technique").length, photos:docsOf(id,"photo").length, aides:aideAlerts(p).length};
+  h+='<div class="dtabs" role="tablist">'+ptabs().map(([k,l])=>'<button role="tab" data-dtab="'+k+'" aria-selected="'+(S.dtab===k)+'">'+l+(n[k]?'<span class="n">'+n[k]+'</span>':"")+'</button>').join("")+'</div><div id="dpane"></div>';
   view.innerHTML=h; drawPane(f); hydrate(view);
 }
 function equipeBlock(p){
@@ -690,10 +691,66 @@ function projetInfo(f,p){
   const body=kv(rows);
   return '<section class="pinfo"><div class="pinfo-h"><strong>'+(isB?"Fiche poêle":"Fiche du projet")+'</strong>'+(S.canEdit?'<button class="linkbtn" data-editproj="'+esc(f.id)+'">'+(body?"modifier":"renseigner")+'</button>':"")+'</div>'+(body?'<div class="chips">'+body+'</div>':'<p class="hint">Rien de renseigné pour l’instant.</p>')+((isB&&b.notes)?'<p class="hint" style="margin-top:6px">'+esc(b.notes)+'</p>':"")+'</section>';
 }
+/* ---------- Aides (PAC air/eau uniquement) ---------- */
+const AIDES=[
+ ["cee","Coup de pouce / CEE (EDF)",["Devis signé","Avis d’imposition","Taxe foncière ou justificatif de propriété","Simulation EDF faite","Fiche EPREL","Agrément Préférence Européenne","Facture de fin de travaux"]],
+ ["mpr","MaPrimeRénov’",["Devis signé","Avis d’imposition","Taxe foncière ou justificatif de propriété","Identité numérique du client faite","RIB du client","Facture de fin de travaux"]],
+ ["ecoptz","Éco-PTZ",["Devis signé","Avis d’imposition","Formulaire de la banque","Facture de fin de travaux"]]];
+const AIDE_ST=[["amonter","À monter"],["envoye","Envoyé"],["attente","En attente"]];
+const AIDE_STAG=21;
+const daysSince=iso=>iso?Math.floor((Date.now()-new Date(iso).getTime())/864e5):0;
+function aideAlerts(p){ const a=(p&&p.aides)||{}; const out=[]; AIDES.forEach(([k,l])=>{ const s=a[k]; if(s&&s.statut&&s.statut!=="amonter"&&daysSince(s.maj)>=AIDE_STAG) out.push(l+" : « "+AIDE_ST.find(x=>x[0]===s.statut)[1].toLowerCase()+" » depuis "+daysSince(s.maj)+" jours"); }); return out; }
+function paneAides(f){
+  const p=S.curP, a=p.aides||{}, fm=coordOf(f), ro=S.canEdit?"":" disabled", al=aideAlerts(p);
+  let h='<div style="margin-top:14px;display:flex;flex-direction:column;gap:12px">';
+  if(al.length) h+='<p class="pending"><strong>Dossier qui stagne</strong>'+al.map(x=>'<span>'+esc(x)+' : à relancer.</span>').join("")+'</p>';
+  AIDES.forEach(([k,l,pieces])=>{ const s=a[k]||{}, pc=s.pieces||{}, done=pieces.filter(x=>pc[x]).length;
+    h+='<section class="box" style="display:flex;flex-direction:column;gap:8px"><h3 style="margin:0">'+esc(l)+' <small>'+done+'/'+pieces.length+' pièces</small></h3>'+
+     '<div class="seg" role="group" aria-label="Statut '+esc(l)+'">'+AIDE_ST.map(([v,t])=>'<button data-aide="'+k+'" data-ast="'+v+'" aria-pressed="'+((s.statut||"amonter")===v)+'"'+ro+'>'+t+'</button>').join("")+'</div>'+
+     (s.maj?'<p class="hint">Statut mis à jour le '+esc(frDate(String(s.maj).slice(0,10)))+'</p>':"")+
+     '<ul class="list">'+pieces.map(x=>'<li><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-apiece="'+k+'" data-pn="'+esc(x)+'"'+(pc[x]?" checked":"")+ro+'> '+esc(x)+'</label></li>').join("")+'</ul></section>'; });
+  const rows=[["Client",f.nom],["Adresse des travaux",fm.adresse],["Téléphone",fm.telephone||fm.contact],["Email",fm.email],["Réf. PAC",p.legacy?projet(f).refs:p.ref_pac],["Chargé d’affaires",chargeOf(f,p)]].filter(r=>r[1]);
+  h+='<section class="box" style="display:flex;flex-direction:column;gap:8px"><h3 style="margin:0">Infos préremplies pour les formulaires</h3><div class="chips">'+rows.map(r=>'<span class="chip"><small>'+esc(r[0])+'</small>'+esc(r[1])+'</span>').join("")+'</div><button class="btn ghost" data-copyaide="1">Copier ces infos</button></section></div>';
+  return h;
+}
+/* ---------- Dossier signé en un clic ---------- */
+function signeChecks(f,p){
+  const id=f.id, fm=coordOf(f), docs=allDocs().filter(d=>d.dossier===id), has=re=>docs.some(d=>re.test((d.nom||"")+" "+(d.titre||"")+" "+(d.cat||"")));
+  const air=p.energie==="aireau", ref=p.legacy?projet(f).refs:p.ref_pac;
+  const c=[["Devis signé (PDF)",docs.some(d=>d.cat==="devis"),"devis"],["Preuve d’acompte (chèque ou virement)",has(/acompte|ch[eè]que|virement/i),"admin"],["RIB",has(/\brib\b/i),"admin"],["Avis d’imposition",has(/avis|imp[oô]t/i),"admin"],["Taxe foncière",has(/taxe|fonci/i),"admin"],["Adresse des travaux",!!fm.adresse,"client"],["Téléphone ou email",!!(fm.telephone||fm.contact||fm.email),"client"],["Référence PAC",!!ref,"client"]];
+  if(!air) return c.filter(x=>!/imp[oô]t|Taxe/.test(x[0])||true);
+  return c;
+}
+function vSigne(){
+  setHead("Dossier signé"); setTab("signe");
+  const cl=clients().slice().sort((a,b)=>a.nom.localeCompare(b.nom,"fr"));
+  const f=S.signeId&&cl.find(x=>x.id===S.signeId), ps=f?projetsOf(f):[], p=f&&(ps.find(x=>x.id===S.signePid)||ps[0]);
+  let h='<section><h2>Dossier devis signé en un clic <small>choisis le client : le CRM reprend sa fiche, te dit ce qui manque, puis lance la création.</small></h2><label class="f">Client<select id="signecl"><option value="">— choisir —</option>'+cl.map(x=>'<option value="'+esc(x.id)+'"'+(f&&f.id===x.id?" selected":"")+'>'+esc(x.nom)+'</option>').join("")+'</select></label>';
+  if(f){
+    if(ps.length>1) h+='<label class="f" style="margin-top:8px">Projet<select id="signepr">'+ps.map(x=>'<option value="'+esc(x.id)+'"'+(x.id===p.id?" selected":"")+'>'+esc(ENERGIES[x.energie]+" — "+(x.legacy?(projet(f).intitule||""):projLabel(f,x)))+'</option>').join("")+'</select></label>';
+    const ck=signeChecks(f,p), miss=ck.filter(x=>!x[1]), fm=coordOf(f), pend=S.envois.some(e=>e.type==="dossier-signe"&&e.statut!=="rangé"&&slug(e.client)===slug(f.nom));
+    h+='<div class="box" style="margin-top:12px"><h3 style="margin:0 0 6px">Données reprises de la fiche</h3><div class="chips">'+[["Adresse",fm.adresse],["Tél.",fm.telephone||fm.contact],["Email",fm.email],["Réf. PAC",p.legacy?projet(f).refs:p.ref_pac],["Énergie",ENERGIES[p.energie]]].filter(r=>r[1]).map(r=>'<span class="chip"><small>'+esc(r[0])+'</small>'+esc(r[1])+'</span>').join("")+'</div></div>';
+    h+='<ul class="list" style="margin-top:12px">'+ck.map(x=>'<li>'+(x[1]?'✅ ':'⚠️ ')+esc(x[0])+(x[1]?"":' — <button class="linkbtn" data-signego="'+x[2]+'">ajouter</button>')+'</li>').join("")+'</ul>';
+    h+=pend?'<p class="pending"><strong>Demande envoyée.</strong> Le dossier (scans découpés, fiche récap, feuille de suivi, Géoportail, EPREL, mail compta, fiche matériel à commander) sera généré et déposé dans le dossier du client.</p>':
+      (miss.length?'<p class="pending"><strong>'+miss.length+' élément'+(miss.length>1?"s":"")+' manquant'+(miss.length>1?"s":"")+'</strong><span>Ajoute-les avant la création, ou crée le dossier quand même : les manques seront notés dans l’historique, jamais sur les fiches.</span></p>':'<p class="hint" style="margin-top:12px">Tout est là.</p>')+
+      '<label style="display:flex;gap:8px;margin-top:10px"><input type="checkbox" id="signefm" checked> Fiche « matériel à commander » pour les patrons</label>'+
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="primary" data-signe="'+(miss.length?"0":"1")+'"'+(S.canEdit?"":" disabled")+'>'+(miss.length?"Créer quand même (forcé)":"Générer le dossier signé")+'</button></div>';
+  }
+  view.innerHTML=h+'</section>'; hydrate(view);
+  $("signecl").addEventListener("change",e=>{ S.signeId=e.target.value; S.signePid=null; vSigne(); });
+  const pr=$("signepr"); if(pr) pr.addEventListener("change",e=>{ S.signePid=e.target.value; vSigne(); });
+}
+const FM_TXT="Générer la fiche PDF « matériel à commander » pour les patrons (charte ROBINE) : liste du matériel du devis signé avec référence exacte et intitulé, quantités, fournisseur ; la ranger dans le CRM (_app/fichiers, catégorie commande) et dans Obsidian.";
+async function demandeSigne(f,p,forcer,fm){
+  const ck=signeChecks(f,p), manque=ck.filter(x=>!x[1]).map(x=>x[0]), c=coordOf(f);
+  await envoyer({client:f.nom,fiche:f.chemin,type:"dossier-signe",forcer:!!forcer,projet:p.id,energie:p.energie,manquants:manque,fiche_materiel:!!fm,
+    donnees:{adresse:c.adresse||"",telephone:c.telephone||c.contact||"",email:c.email||"",ref_pac:p.legacy?projet(f).refs:p.ref_pac||"",charge_affaires:chargeOf(f,p)||""},
+    texte:"Générer le dossier devis signé complet (skill dossier-devis-signe-complet) pour "+f.nom+(forcer&&manque.length?" — CRÉATION FORCÉE, éléments manquants : "+manque.join(", ")+" (à noter dans l’historique, pas sur les fiches)":"")+(fm?" — "+FM_TXT:"")});
+}
 function drawPane(f){
   const el=$("dpane"); if(!el) return; const t=S.dtab, p=S.curP;
   el.innerHTML = t==="preprojet"?paneDocs(f,["preprojet"],isBoisP()?"Plan de l’implantation, relevés de cotes, photos du conduit, notes de visite…":"Plans scannés, étude thermique, note de dimensionnement, relevés, notes de visite…",!p||p.legacy)
-    : t==="devis"?paneDevis(f) : t==="chantier"?paneChantier(f) : t==="admin"?paneAdmin(f) : t==="photos"?panePhotos(f) : paneClient(f);
+    : t==="devis"?paneDevis(f)+(S.canEdit?'<p style="margin-top:12px"><button class="btn ghost" data-askmateriel="'+esc(f.id)+'">Fiche matériel à commander (PDF pour les patrons)</button></p>':"") : t==="chantier"?paneChantier(f) : t==="admin"?paneAdmin(f) : t==="photos"?panePhotos(f) : t==="aides"?paneAides(f) : paneClient(f);
   hydrate(el);
 }
 const isBoisP=()=>!!(S.curP&&S.curP.energie==="bois");
@@ -1285,7 +1342,7 @@ function route(force){
   if(!force && h===lastRoute) return; const changed=h!==lastRoute;
   if((h.startsWith("c-")||h.startsWith("p-")) && S.dtabFor!==h){ S.dtab="client"; S.dtabFor=h; }
   lastRoute=h; closeCtx(); S.pid=null; S.curP=null; delete document.documentElement.dataset.proj; { const tc=document.querySelector('meta[name="theme-color"]'); if(tc) tc.setAttribute("content","#16384d"); }
-  if(h.startsWith("c-")) vDossier(decodeURIComponent(h.slice(2))); else if(h.startsWith("p-")){ const [i,pp]=h.slice(2).split("~"); vProjet(decodeURIComponent(i),pp); } else if(h==="accueil"||h==="planning") vPlan(); else if(h==="echeances") vEcheances(); else if(h==="ajouter") vAjouter(); else if(h==="envois") vEnvois(); else if(h==="admin") vAdmin(); else if(h==="fournisseurs") vFournisseurs(); else if(h==="agenda") vPlanning(); else vClients();
+  if(h.startsWith("c-")) vDossier(decodeURIComponent(h.slice(2))); else if(h.startsWith("p-")){ const [i,pp]=h.slice(2).split("~"); vProjet(decodeURIComponent(i),pp); } else if(h==="accueil"||h==="planning") vPlan(); else if(h==="echeances") vEcheances(); else if(h==="ajouter") vAjouter(); else if(h==="envois") vEnvois(); else if(h==="admin") vAdmin(); else if(h==="fournisseurs") vFournisseurs(); else if(h==="signe") vSigne(); else if(h==="agenda") vPlanning(); else vClients();
   if(changed) window.scrollTo(0,0);
 }
 let rr=0; function rerender(){ cancelAnimationFrame(rr); rr=requestAnimationFrame(()=>{ if(!S.ready) return; if(lastRoute==="ajouter"&&$("form")) return; if(lastRoute==="admin") return; if(lastRoute==="fournisseurs"&&document.activeElement&&document.activeElement.id==="fq") return; if($("sheetbg")){ pendingRerender=true; return; } const ae=document.activeElement; if(ae&&ae.id==="q") { drawGrid(); return; } if(ae&&ae.matches&&ae.matches("input[type=date]")) return; const y=window.scrollY; const keep=lastRoute; lastRoute=""; route(true); if(lastRoute===keep) window.scrollTo(0,y); }); }
@@ -1331,6 +1388,13 @@ document.addEventListener("click",async e=>{
   if(t.dataset.editproj){ openEditProj(t.dataset.editproj); return; }
   if(t.dataset.setcover){ try{ await setDossier(t.dataset.for,{photo:t.dataset.setcover}); toast("Photo du dossier changée"); rerender(); }catch(err){ failToast(err); } return; }
   if(t.dataset.deldoc){ if(!confirm("Retirer ce fichier du dossier ?")) return; try{ await removeDoc(t.dataset.deldoc); toast("Fichier retiré"); rerender(); }catch(err){ failToast(err); } return; }
+  if(t.dataset.signego){ const f=S.fiches.find(x=>x.id===S.signeId); S.dtab={devis:"devis",admin:"admin",client:"client"}[t.dataset.signego]||"client"; const ps=f?projetsOf(f):[]; const p=ps.find(x=>x.id===S.signePid)||ps[0]; S.dtabFor=null; location.hash="#p-"+encodeURIComponent(f.id)+"~"+p.id; S.dtab={devis:"devis",admin:"admin",client:"client"}[t.dataset.signego]; S.dtabFor="p-"+encodeURIComponent(f.id)+"~"+p.id; return; }
+  if(t.dataset.signe!==undefined){ const f=S.fiches.find(x=>x.id===S.signeId); if(!f) return; const ps=projetsOf(f), p=ps.find(x=>x.id===S.signePid)||ps[0]; const forcer=t.dataset.signe==="0"; if(forcer&&!confirm("Des éléments manquent. Créer le dossier quand même ?")) return; t.disabled=true;
+    try{ await demandeSigne(f,p,forcer,$("signefm")&&$("signefm").checked); toast("Demande envoyée, traitée à "+nextSync()); vSigne(); }catch(err){ t.disabled=false; failToast(err); } return; }
+  if(t.dataset.ast){ const k=t.dataset.aide, p=S.curP; if(!p||!S.canEdit) return; const a=Object.assign({},p.aides||{}); a[k]=Object.assign({},a[k],{statut:t.dataset.ast,maj:new Date().toISOString()});
+    try{ await setProjet(routeIds().id,p.id,{aides:a}); toast("Statut enregistré"); rerender(); }catch(err){ failToast(err); } return; }
+  if(t.dataset.copyaide){ const f=S.fiches.find(x=>x.id===routeIds().id), p=S.curP, fm=coordOf(f); const txt=[["Client",f.nom],["Adresse",fm.adresse],["Téléphone",fm.telephone||fm.contact],["Email",fm.email],["Réf. PAC",p.legacy?projet(f).refs:p.ref_pac]].filter(r=>r[1]).map(r=>r[0]+" : "+r[1]).join("\n"); try{ await navigator.clipboard.writeText(txt); toast("Copié"); }catch(x){ toast("Copie impossible"); } return; }
+  if(t.dataset.askmateriel){ const f=S.fiches.find(x=>x.id===t.dataset.askmateriel); t.disabled=true; try{ await envoyer({client:f.nom,fiche:f.chemin,type:"fiche-commande",projet:S.pid,texte:FM_TXT}); toast("Demande envoyée"); rerender(); }catch(err){ t.disabled=false; failToast(err); } return; }
   if(t.dataset.askchantier){ const f=S.fiches.find(x=>x.id===t.dataset.askchantier); const pj=projet(f), dv=docsOf(f.id,"devis")[0]; t.disabled=true;
     try{ await envoyer({client:f.nom,fiche:f.chemin,type:"dossier-chantier",texte:"Générer le dossier chantier (fiche de préparation, alimentations électriques, schéma de principe) pour : "+[pj.type,pj.intitule,pj.refs].filter(Boolean).join(" — ")+(dv?" — devis n°"+(dv.numero||"?")+" du "+frDate(dv.date)+" (PDF dans le site, document "+dv.id+", fichier _app/"+dv.fichier+")":"")}); toast("Demande envoyée"); rerender(); }catch(err){ t.disabled=false; failToast(err); } return; }
   if(t.dataset.tick){ const r=S.rappels.find(x=>x.id===t.dataset.tick); if(!r) return; t.disabled=true; t.setAttribute("aria-pressed","true"); t.innerHTML=ICON_OK;
@@ -1467,3 +1531,6 @@ function vLogin(errMsg){
   vLogin();
 })();
 })();
+
+document.addEventListener("change",async e=>{ const c=e.target.closest&&e.target.closest("input[data-apiece]"); if(!c||!S.ready||!S.canEdit) return; const p=S.curP; if(!p) return; const k=c.dataset.apiece, a=Object.assign({},p.aides||{}); const cur=Object.assign({},a[k]); cur.pieces=Object.assign({},cur.pieces,{[c.dataset.pn]:c.checked}); a[k]=cur;
+  try{ await setProjet(routeIds().id,p.id,{aides:a}); }catch(err){ c.checked=!c.checked; failToast(err); } });
