@@ -439,3 +439,6 @@ html[data-proj="bois"] .btn:not(.ghost),html[data-proj="bois"] button.primary{ba
 .pl-b.airair.t0{background:linear-gradient(135deg,#2f8fdc,#175a96)} .pl-b.airair.t1{background:linear-gradient(135deg,#2aa6c8,#1b6f93)} .pl-b.airair.t2{background:linear-gradient(135deg,#5b7fe0,#2f4aa6)}
 .pl-b.aireau.t0{background:linear-gradient(135deg,#f58a3a,#d4520a)} .pl-b.aireau.t1{background:linear-gradient(135deg,#f2a23c,#c96a0a)} .pl-b.aireau.t2{background:linear-gradient(135deg,#ee7a5a,#c2410c)}
 .pl-b.bois.t0{background:linear-gradient(135deg,#e8552a,#9d1d14)} .pl-b.bois.t1{background:linear-gradient(135deg,#f0792a,#b3260f)} .pl-b.bois.t2{background:linear-gradient(135deg,#d93a3a,#7f1612)}
+.plan td.conflit{outline:2px solid #dc2626;outline-offset:-2px}
+.plan td.conflit .pl-b{min-height:0;height:auto;margin-bottom:2px;padding:2px 5px}
+.plan td.conflit .pl-b span,.plan td.conflit .pl-b em{display:none}

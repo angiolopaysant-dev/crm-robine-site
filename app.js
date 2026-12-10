@@ -484,10 +484,12 @@ function vPlan(){
   const cls=(sl,i)=>(sl.d===td?"today ":"")+(sl.h===0?"am ":"pm ")+(i>0&&sl.h===0&&(i/2)%6===0?"wk":"");
   const rows=(team)=>team.map(nm=>{
     let tr='<tr><th class="pn">'+nm+'</th>', i=0;
-    while(i<slots.length){ const sl=slots[i], its=all.filter(x=>x.eq.includes(nm)&&s0n(x,nm)<=sl.v&&x.s1>=sl.v);
-      if(its.length===1){ let k=1; while(i+k<slots.length){ const nx=all.filter(x=>x.eq.includes(nm)&&s0n(x,nm)<=slots[i+k].v&&x.s1>=slots[i+k].v); if(nx.length===1&&nx[0]===its[0]) k++; else break; }
+    /* Un chantier court (demi-journée…) posé pendant un long chantier de la même personne passe devant : le long chantier se « découpe » autour au lieu de se superposer. */
+    const at=v=>{ const c=all.filter(x=>x.eq.includes(nm)&&s0n(x,nm)<=v&&x.s1>=v); if(c.length<2) return c; const len=x=>x.s1-s0n(x,nm), m=Math.min(...c.map(len)); return c.filter(x=>len(x)===m); };
+    while(i<slots.length){ const sl=slots[i], its=at(sl.v);
+      if(its.length===1){ let k=1; while(i+k<slots.length){ const nx=at(slots[i+k].v); if(nx.length===1&&nx[0]===its[0]) k++; else break; }
         tr+='<td colspan="'+k+'" class="'+cls(sl,i)+'">'+cellHtml(its[0])+'</td>'; i+=k; continue; }
-      tr+='<td class="'+cls(sl,i)+'">'+(its.length?its.map(cellHtml).join(""):(S.canEdit?'<button class="pl-add" data-icell="'+nm+'" data-day="'+sl.d+'" data-half="'+sl.h+'" aria-label="Affecter un chantier à '+nm+'">+</button>':""))+'</td>'; i++; }
+      tr+='<td class="'+cls(sl,i)+(its.length>1?" conflit":"")+'">'+(its.length?its.map(cellHtml).join(""):(S.canEdit?'<button class="pl-add" data-icell="'+nm+'" data-day="'+sl.d+'" data-half="'+sl.h+'" aria-label="Affecter un chantier à '+nm+'">+</button>':""))+'</td>'; i++; }
     return tr+'</tr>'; }).join("");
   const colspan=slots.length+1;
   const head='<tr><th class="pn" rowspan="2"></th>'+days.map((d,i)=>'<th colspan="2" class="dh '+(d===td?"today ":"")+(i%6===0&&i>0?"wk":"")+'">'+esc(new Date(d+"T12:00").toLocaleDateString("fr-FR",{weekday:"long"}))+'<small>'+frShort(d)+'</small></th>').join("")+'</tr><tr>'+slots.map((sl,i)=>'<th class="hh '+cls(sl,i)+'">'+(sl.h===0?"Matin":"Après-midi")+'</th>').join("")+'</tr>';
