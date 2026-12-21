@@ -11,7 +11,7 @@ const LOCALE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && localStor
 const SB_URL = LOCALE ? "http://127.0.0.1:54321" : "https://srnvgpdefddwxwbkadtj.supabase.co";
 const SB_KEY = LOCALE ? (localStorage.getItem("crm-sb-local-key") || "") : "sb_publishable_OHrLBex-Cn_aRvgk6oO9EA_vsehQy9G"; // clé publique
 const DOMAINE = "crm.robine.invalid";
-const K_RAPPORTS = "chantiers-rapports", K_BROUILLON = "chantiers-brouillon-";
+const K_RAPPORTS = "chantiers-rapports", K_BROUILLON = "chantiers-brouillon-", K_VUS = "chantiers-vus", CACHE_DOCS = "docs-chantiers";
 const K_SESSION = "chantiers-session", K_CACHE = "chantiers-cache", K_ID = "chantiers-identifiant", K_IOS = "chantiers-astuce-ios";
 const TYPES = { airair:"PAC air/air", aireau:"PAC air/eau", bois:"Poêle à bois" };
 const PHOTOS = [["avant","Avant"],["pendant","Pendant"],["apres","Après"],["anomalie","Problème"]];
@@ -98,25 +98,34 @@ async function seDeconnecter(){
   if(!n && !confirm("Se déconnecter de l’application ?")) return;
   const s = S.session;
   if(s) appel(SB_URL + "/auth/v1/logout", { method:"POST", headers:{ apikey:SB_KEY, Authorization:"Bearer " + s.access_token } }).catch(() => {});
-  await idb.vider().catch(() => {}); S.file = []; localStorage.removeItem(K_RAPPORTS);
+  await idb.vider().catch(() => {}); S.file = []; localStorage.removeItem(K_RAPPORTS); localStorage.removeItem(K_VUS);
+  if(self.caches) await caches.delete(CACHE_DOCS).catch(() => {});
   Object.keys(localStorage).filter(k => k.startsWith(K_BROUILLON)).forEach(k => localStorage.removeItem(k));
   finSession("");
 }
 
 /* ---------- chantiers ---------- */
-const CHAMPS = "id,type,nature,urgence,technique,rapports(statut,resultat,maj_le,contenu),titre,client_nom,client_telephone,adresse,code_postal,ville,acces,notes_pose,date_debut,date_fin,demi_debut,demi_fin,statut,maj_le,chantier_materiel(ordre,reference,designation,quantite),photos(type,prise_le,cree_le)";
+const CHAMPS = "id,type,nature,urgence,technique,rapports(statut,resultat,maj_le,contenu),titre,client_nom,client_telephone,adresse,code_postal,ville,acces,notes_pose,date_debut,date_fin,demi_debut,demi_fin,statut,maj_le,chantier_materiel(ordre,reference,designation,quantite),photos(type,prise_le,cree_le),chantier_documents(id,type,titre,chemin,mime,taille)";
 const FILTRE_PH = "photos.type=in.(avancement,fin)";   // seules les photos obligatoires servent au suivi
 async function charger(){
   if(!S.session || S.chargement) return; S.chargement = true; majBarre();
   try{
-    let liste;
+    let liste, expires = 0;
     if(S.session.profil && S.session.profil.role === "staff"){
       liste = (await rest("chantiers?select=" + CHAMPS + "&" + FILTRE_PH + "&order=date_debut.asc.nullslast")).map(c => ({ c, arrivee:null }));
     } else {
-      liste = (await rest("chantier_installateurs?select=date_debut,chantiers(" + CHAMPS + ")&chantiers." + FILTRE_PH + "&installateur_id=eq." + S.session.uid)).filter(a => a.chantiers).map(a => ({ c:a.chantiers, arrivee:a.date_debut }));
+      // La base note le premier accès et renvoie la fin d'accès (2 semaines) de chaque chantier.
+      const acces = await rest("rpc/ouvrir_acces", { method:"POST", body:{} }) || [];
+      const fins = new Map(acces.map(a => [a.chantier_id, a.fin_acces]));
+      liste = (await rest("chantier_installateurs?select=chantier_id,date_debut,chantiers(" + CHAMPS + ")&chantiers." + FILTRE_PH + "&installateur_id=eq." + S.session.uid)).filter(a => a.chantiers).map(a => ({ c:a.chantiers, arrivee:a.date_debut, fin:fins.get(a.chantier_id) || null }));
+      expires = acces.filter(a => a.fin_acces && new Date(a.fin_acces) <= new Date()).length;
     }
     liste.forEach(x => (x.c.chantier_materiel || []).sort((a, b) => a.ordre - b.ordre));
-    S.cache = { t: Date.now(), uid: S.session.uid, liste }; lsSet(K_CACHE, S.cache); S.horsLigne = false;
+    const avant = S.cache && S.cache.uid === S.session.uid ? new Set((S.cache.liste || []).map(x => x.c.id)) : null;
+    S.cache = { t: Date.now(), uid: S.session.uid, liste, expires }; lsSet(K_CACHE, S.cache); S.horsLigne = false;
+    if(avant){ const nv = liste.filter(x => !avant.has(x.c.id)); if(nv.length) toast(nv.length > 1 ? nv.length + " nouvelles fiches reçues" : "Nouvelle fiche reçue : " + nv[0].c.client_nom); }
+    else if(!lsGet(K_VUS, null)) lsSet(K_VUS, liste.map(x => x.c.id));   // première ouverture : rien n'est « nouveau »
+    docsAJour(liste).catch(() => {});
   }catch(e){
     if(e instanceof HorsLigne) S.horsLigne = true;
     else if(e.statut !== 401) toast(e.message);
@@ -261,18 +270,20 @@ function ecranConnexion(){
     catch(x){ er.hidden = false; er.textContent = x instanceof HorsLigne ? "Pas de réseau : la première connexion a besoin d’internet." : x.message; b.disabled = false; b.textContent = "Se connecter"; }
   };
 }
+const accessible = x => !x.fin || new Date(x.fin) > new Date();
 function groupes(){
-  const auj = aujourdhui(), liste = (S.cache && S.cache.uid === S.session.uid ? S.cache.liste : []) || [];
+  const auj = aujourdhui(), liste = ((S.cache && S.cache.uid === S.session.uid ? S.cache.liste : []) || []).filter(accessible);
   const g = { jour:[], avenir:[], sansdate:[], passes:[] };
   liste.forEach(x => { const d = mesDates(x); if(!d.debut) g.sansdate.push(x); else if(d.fin < auj) g.passes.push(x); else if(d.debut > auj) g.avenir.push(x); else g.jour.push(x); });
   const cle = x => mesDates(x).debut || "";
   g.jour.sort((a, b) => cle(a).localeCompare(cle(b))); g.avenir.sort((a, b) => cle(a).localeCompare(cle(b))); g.passes.sort((a, b) => cle(b).localeCompare(cle(a)));
   return g;
 }
+const estNouveau = id => { const v = lsGet(K_VUS, null); return Array.isArray(v) && !v.includes(id); };
 function carte(x){
   const c = x.c, enAttente = S.file.filter(p => p.chantier_id === c.id).length, d = mesDates(x);
   const nat = libNature(c), rap = rapportDe(c);
-  return '<a class="carte '+esc(c.type)+(natureDe(c)!=="pose"?' int '+esc(c.nature):'')+'" href="#c-'+encodeURIComponent(c.id)+'">'+(nat?'<span class="badge '+esc(natureDe(c))+'">'+esc(nat)+'</span>':'')+(c.urgence==="urgente"?'<span class="badge urgent">Urgent</span>':'')+'<span class="c-date">'+esc(d.debut?jourCourt(d.debut)+(d.fin&&d.fin!==d.debut?' → '+jourCourt(d.fin):''):'Date à fixer')+'</span>'+
+  return '<a class="carte '+esc(c.type)+(natureDe(c)!=="pose"?' int '+esc(c.nature):'')+'" href="#c-'+encodeURIComponent(c.id)+'">'+(nat?'<span class="badge '+esc(natureDe(c))+'">'+esc(nat)+'</span>':'')+(c.urgence==="urgente"?'<span class="badge urgent">Urgent</span>':'')+(estNouveau(c.id)?'<span class="badge nouveau">Nouveau</span>':'')+'<span class="c-date">'+esc(d.debut?jourCourt(d.debut)+(d.fin&&d.fin!==d.debut?' → '+jourCourt(d.fin):''):'Date à fixer')+'</span>'+
     '<b class="c-nom">'+esc(c.client_nom)+'</b><span class="c-lieu">'+esc(villeDe(c)||"Adresse à compléter")+'</span>'+
     '<span class="c-type"><i class="pastille '+esc(c.type)+'"></i>'+esc(TYPES[c.type]||"")+(c.titre?' · '+esc(c.titre):'')+'</span>'+
     (enAttente?'<span class="c-att">'+enAttente+' photo(s) à envoyer</span>':'')+pucesSuivi(suiviPose(x))+(avecRapport(c)?'<span class="c-rap '+(rap&&rap.statut==="termine"?"ok":"")+'">'+(rapportEnAttente(c.id)?"Rapport à envoyer":rap?(rap.statut==="termine"?"Rapport envoyé":"Rapport commencé"):"Rapport à faire")+'</span>':'')+'</a>';
@@ -288,6 +299,7 @@ function ecranListe(){
     '<button class="moyen" id="maj">'+(S.chargement?'Mise à jour…':'Actualiser')+'</button>'+(S.cache?'<p class="maj">Mis à jour à '+heure(S.cache.t)+'</p>':'')+
     vide+(S.cache&&vide===""?bloc("Aujourd’hui", g.jour, true)+bloc("À venir", g.avenir)+bloc("Date à fixer", g.sansdate)+
     (g.passes.length?'<details class="passes"><summary>Chantiers passés ('+g.passes.length+')</summary>'+g.passes.map(carte).join("")+'</details>':''):'')+
+    (S.cache&&S.cache.expires?'<p class="maj">'+(S.cache.expires>1?S.cache.expires+' chantiers terminés ne sont':'1 chantier terminé n’est')+' plus accessible'+(S.cache.expires>1?'s':'')+' (2 semaines après le premier accès). Besoin d’y revenir : demande au bureau.</p>':'')+
     astuceInstall()+'<button class="lien" id="deco">Se déconnecter</button></main>';
   $("maj").onclick = charger; $("deco").onclick = seDeconnecter;
   const ia = $("installer"); if(ia) ia.onclick = async () => { const p = S.invite; S.invite = null; if(p){ p.prompt(); await p.userChoice.catch(() => {}); } rendre(); };
@@ -307,6 +319,47 @@ function astuceInstall(){
   if(/iphone|ipad|ipod/i.test(navigator.userAgent) && !lsGet(K_IOS, 0)) return '<div class="info">Pour l’avoir comme une application : touche <b>Partager</b> (carré avec une flèche), puis <b>Sur l’écran d’accueil</b>. <button class="petit" id="ios-ok">Compris</button></div>';
   return "";
 }
+/* ---------- dossier de chantier : documents donnés par le bureau, gardés sur le téléphone ---------- */
+const TYPES_DOC = { fiche_pose:"Fiche installateur", fiche_elec:"Fiche électricité", schema:"Schéma de principe", plan:"Plan" };
+const docsDe = c => { const ordre = estMes() ? ["fiche_elec","schema","fiche_pose","plan"] : ["fiche_pose","schema","fiche_elec","plan"];
+  return (c.chantier_documents || []).slice().sort((a, b) => ordre.indexOf(a.type) - ordre.indexOf(b.type)); };
+/* Rangés sous chantiers/doc/<chemin> : le service worker les sert depuis ce cache, même sans réseau. */
+const cleDoc = chemin => new URL("doc/" + chemin, location.href).href;
+async function docLocal(chemin){ if(!self.caches) return null; const r = await (await caches.open(CACHE_DOCS)).match(cleDoc(chemin)); return r ? r.blob() : null; }
+async function telechargerDoc(d){
+  const r = await appel(SB_URL + "/storage/v1/object/documents/" + d.chemin, { headers:{ apikey:SB_KEY, Authorization:"Bearer " + await jeton() } }, 90000);
+  if(!r.ok) throw new ErreurHttp(r.status, "Document inaccessible.");
+  const b = await r.blob();
+  if(self.caches) await (await caches.open(CACHE_DOCS)).put(cleDoc(d.chemin), new Response(b, { headers:{ "Content-Type":d.mime } }));
+  return b;
+}
+/* Garde sur le téléphone les documents des chantiers en cours et à venir ; efface ceux qui ne sont plus accessibles. */
+async function docsAJour(liste){
+  if(!self.caches) return;
+  const cache = await caches.open(CACHE_DOCS), auj = aujourdhui(), ok = liste.filter(accessible);
+  for(const x of ok){
+    const d = mesDates(x); if(d.fin && d.fin < auj) continue;
+    for(const doc of x.c.chantier_documents || []) if(!(await cache.match(cleDoc(doc.chemin)))) await telechargerDoc(doc).catch(() => {});
+  }
+  const gardes = new Set(ok.flatMap(x => (x.c.chantier_documents || []).map(doc => cleDoc(doc.chemin))));
+  for(const req of await cache.keys()) if(!gardes.has(req.url)) await cache.delete(req);
+}
+function blocDocuments(c){
+  const l = docsDe(c); if(!l.length) return "";
+  return '<div class="bloc docs"><small>Dossier de chantier</small>'+l.map(d => '<a class="gros doc '+esc(d.type)+'" data-doc="'+esc(d.id)+'" target="_blank" rel="noopener" aria-disabled="true"><span>'+esc(TYPES_DOC[d.type] || d.titre)+'</span><i>préparation…</i></a>').join("")+'</div>';
+}
+async function lierDocuments(c){
+  for(const d of docsDe(c)){
+    const a = vue.querySelector('[data-doc="'+d.id+'"]'); if(!a) continue;
+    const etat = t => { const i = a.querySelector("i"); if(i) i.textContent = t; };
+    try{
+      let b = await docLocal(d.chemin);
+      if(!b){ etat("téléchargement…"); b = await telechargerDoc(d); }
+      a.href = navigator.serviceWorker && navigator.serviceWorker.controller ? "doc/" + d.chemin : URL.createObjectURL(b); a.removeAttribute("aria-disabled"); etat("ouvrir · disponible sans réseau");
+    }catch(e){ etat(e instanceof HorsLigne ? "pas encore sur le téléphone : il faut du réseau une fois" : e.message); }
+  }
+}
+
 /* ---------- photos obligatoires (chantiers de pose) ---------- */
 function suiviPose(x){
   const c = x.c; if(natureDe(c) !== "pose" || estMes() || !TK().suiviPhotos) return null;
@@ -346,16 +399,17 @@ function blocObligatoires(x, s){
 }
 function typeParDefaut(x){ const d = mesDates(x), auj = aujourdhui(); return d.debut && auj < d.debut ? "avant" : d.fin && auj > d.fin ? "apres" : "pendant"; }
 function ecranChantier(id){
-  const x = ((S.cache && S.cache.liste) || []).find(y => y.c.id === id);
+  const x = ((S.cache && S.cache.liste) || []).filter(accessible).find(y => y.c.id === id);
   if(!x){ vue.innerHTML = entete(true)+'<main><p class="vide">'+(S.chargement?'Chargement…':'Ce chantier n’est plus dans ta liste.')+'</p></main>'; return; }
   const c = x.c, adr = adresseDe(c), tel = String(c.client_telephone || "").replace(/[^\d+]/g, "");
   document.title = c.client_nom + " · Chantiers";
+  { const vus = lsGet(K_VUS, []) || []; if(!vus.includes(id)){ vus.push(id); lsSet(K_VUS, vus.slice(-500)); } }
   if(!S.typePhoto || S.typePhoto.id !== id) S.typePhoto = { id, type:typeParDefaut(x) };
   const enAttente = S.file.filter(p => p.chantier_id === id);
   vue.innerHTML = entete(true)+'<main class="fiche">'+
     '<p class="f-type"><i class="pastille '+esc(c.type)+'"></i>'+esc(TYPES[c.type]||"")+(c.titre?' · '+esc(c.titre):'')+(c.statut==="termine"&&!estMes()?' · <b>terminé</b>':'')+'</p>'+
     (libNature(c)?'<p class="f-nat"><span class="badge '+esc(natureDe(c))+'">'+esc(libNature(c))+'</span>'+(c.urgence==="urgente"?'<span class="badge urgent">Urgent</span>':'')+'</p>':'')+
-    '<h1>'+esc(c.client_nom)+'</h1><p class="f-quand">'+esc(quand(x))+'</p>'+blocObligatoires(x, suiviPose(x))+
+    '<h1>'+esc(c.client_nom)+'</h1><p class="f-quand">'+esc(quand(x))+'</p>'+blocDocuments(c)+blocObligatoires(x, suiviPose(x))+
     '<div class="bloc"><small>Adresse</small><p class="grand">'+(adr?esc(adr):'<i>Adresse non renseignée : demande au bureau.</i>')+'</p>'+
       (adr?'<a class="gros" href="https://www.google.com/maps/dir/?api=1&amp;destination='+encodeURIComponent(adr)+'" target="_blank" rel="noopener">Itinéraire</a><a class="lien" href="https://waze.com/ul?navigate=yes&amp;q='+encodeURIComponent(adr)+'" target="_blank" rel="noopener">Ouvrir dans Waze</a>':'')+'</div>'+
     '<div class="bloc"><small>Client</small><p class="grand">'+esc(c.client_nom)+'</p>'+(tel?'<a class="gros vert" href="tel:'+esc(tel)+'">Appeler · '+esc(c.client_telephone)+'</a>':'<p><i>Téléphone non renseigné.</i></p>')+'</div>'+
@@ -370,7 +424,7 @@ function ecranChantier(id){
       '<label class="moyen">Ajouter depuis la galerie<input type="file" accept="image/*" multiple id="ph-gal" hidden></label>'+
       '<label class="com">Commentaire (facultatif, pour la prochaine photo)<textarea id="ph-com" rows="2" maxlength="500" placeholder="Ex. fuite au raccord, mur fissuré…"></textarea></label>'+
       (enAttente.length?'<div class="attente"><h3>Sur le téléphone, en attente d’envoi</h3><div class="grille">'+enAttente.map(p=>'<figure><img data-local="'+esc(p.id)+'" alt=""><figcaption><b class="t '+esc(p.type)+'">'+esc(NOM_PHOTO[p.type])+'</b>'+(p.erreur?'<span class="err">'+esc(p.erreur)+'</span><button class="petit" data-garder="'+esc(p.id)+'">Enregistrer sur le téléphone</button><button class="petit" data-oublier="'+esc(p.id)+'">Supprimer</button>':'<span>en attente</span>')+'</figcaption></figure>').join("")+'</div></div>':'')+
-      '<div id="ph-liste" class="grille"></div></section></main>';
+      '<div id="ph-liste" class="grille"></div></section>'+(x.fin?'<p class="maj">Fiche accessible jusqu’au '+esc(new Date(new Date(x.fin).getTime() - 1).toLocaleDateString("fr-FR", { weekday:"long", day:"numeric", month:"long", timeZone:"Europe/Paris" }))+' inclus.</p>':'')+'</main>';
   document.querySelectorAll("[data-type]").forEach(b => b.onclick = () => { S.typePhoto.type = b.dataset.type; document.querySelectorAll("[data-type]").forEach(y => y.setAttribute("aria-checked", y === b)); });
   const prendre = async (inp) => { const fs = [...inp.files]; inp.value = ""; if(!fs.length) return; const com = $("ph-com").value; $("ph-com").value = ""; await ajouterPhotos(fs, id, S.typePhoto.type, com); rendre(); };
   $("ph-cam").onchange = e => prendre(e.target); $("ph-gal").onchange = e => prendre(e.target);
@@ -378,7 +432,7 @@ function ecranChantier(id){
   enAttente.forEach(p => { const im = vue.querySelector('[data-local="'+p.id+'"]'); if(im){ im.src = URL.createObjectURL(p.blob); im.onload = () => URL.revokeObjectURL(im.src); } });
   vue.querySelectorAll("[data-garder]").forEach(b => b.onclick = () => { const p = S.file.find(q => q.id === b.dataset.garder); if(!p) return; const a = document.createElement("a"); a.href = URL.createObjectURL(p.blob); a.download = (c.client_nom + " " + p.prise_le.slice(0,10) + " " + p.type + ".jpg").replace(/[\\/:*?"<>|]/g, " "); document.body.append(a); a.click(); a.remove(); });
   vue.querySelectorAll("[data-oublier]").forEach(b => b.onclick = async () => { if(!confirm("Supprimer cette photo du téléphone ? Elle n’a pas été envoyée.")) return; await idb.retirer(b.dataset.oublier); await relireFile(); rendre(); });
-  photosChantier(id);
+  photosChantier(id); lierDocuments(c);
 }
 async function photosChantier(id){
   const el = $("ph-liste"); if(!el) return;
@@ -413,7 +467,7 @@ function rapportDepart(c){
 }
 const heureMaintenant = () => new Date().toLocaleTimeString("fr-FR", { hour:"2-digit", minute:"2-digit", timeZone:"Europe/Paris" });
 function ecranRapport(id){
-  const x = ((S.cache && S.cache.liste) || []).find(y => y.c.id === id);
+  const x = ((S.cache && S.cache.liste) || []).filter(accessible).find(y => y.c.id === id);
   if(!x){ vue.innerHTML = entete(true)+'<main><p class="vide">Ce chantier n’est plus dans ta liste.</p></main>'; return; }
   const c = x.c, nat = natureDe(c), en = c.type, d = rapportDepart(c), k = d.contenu, m = k.mesures || {}, f = k.fluide || {}, ce = k.equipement_constate || {}, ck = k.checklist || {};
   const T = TK(), controles = T.controlesPour(nat, en);
@@ -504,7 +558,9 @@ async function envoyerRapports(){
 window.addEventListener("hashchange", () => { rendre(); window.scrollTo(0, 0); });
 window.addEventListener("online", () => { S.horsLigne = false; viderFile(); charger(); });
 window.addEventListener("offline", () => { S.horsLigne = true; majBarre(); });
-document.addEventListener("visibilitychange", () => { if(document.visibilityState === "visible" && S.session){ viderFile(); if(!S.cache || Date.now() - S.cache.t > 5 * 60000) charger(); } });
+document.addEventListener("visibilitychange", () => { if(document.visibilityState === "visible" && S.session){ viderFile(); if(!S.cache || Date.now() - S.cache.t > 60000) charger(); } });
+// Fiches de dernière minute : nouvelle lecture toutes les 2 minutes quand l'application est à l'écran.
+setInterval(() => { if(S.session && document.visibilityState === "visible" && navigator.onLine && !location.hash.startsWith("#r-") && !(document.activeElement && /TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName))) charger(); }, 120000);
 window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); S.invite = e; if(!location.hash) rendre(); });
 if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});

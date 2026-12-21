@@ -503,3 +503,8 @@ html[data-proj="bois"] .btn:not(.ghost),html[data-proj="bois"] button.primary{ba
 .sbi-suivi ul{list-style:none;margin:6px 0;padding:0}.sbi-suivi li{padding:2px 0}
 .sbi-suivi li.ok{color:#1d6b33}.sbi-suivi li.manque,.sbi-suivi .manque{color:#a3271b}.sbi-suivi .ok{color:#1d6b33}
 .sbi-suivi p{margin:4px 0}
+.sbi-equipe{border-top:1px solid #e8dccf;margin-top:10px;padding-top:6px}
+.sbi-equipe h4{margin:10px 0 4px}
+.sbi-docs{list-style:none;padding:0;margin:4px 0}.sbi-docs li{padding:4px 0;border-bottom:1px dashed #eadfd3}
+.btn.petit{padding:3px 8px;font-size:.85rem;min-height:0}
+.sbi-envoi{margin:10px 0}.sbi-envoi .hint.ok{color:#1d6b33;font-weight:600}.sbi-envoi .hint.err{color:#a3271b}

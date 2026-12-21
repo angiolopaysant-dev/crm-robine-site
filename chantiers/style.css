@@ -113,3 +113,9 @@ ul.jours li{border:2px solid var(--gris);border-radius:8px;padding:4px 8px;font-
 ul.jours li.ok{border-color:var(--vert);color:var(--vert)}
 ul.jours li.manque{border-color:var(--rouge);color:#fff;background:var(--rouge)}
 ul.jours li.a_faire{border-color:var(--orange);color:var(--orange-f)}
+/* dossier de chantier (documents du bureau) */
+.badge.nouveau{background:var(--vert);color:#fff}
+.bloc.docs .gros.doc{flex-direction:column;gap:2px;background:var(--anthracite);box-shadow:0 3px 0 #000;min-height:72px}
+.bloc.docs .gros.doc.fiche_pose{background:var(--orange);box-shadow:0 3px 0 var(--orange-f)}
+.bloc.docs .gros.doc i{font-style:normal;font-weight:600;font-size:.85rem;opacity:.9}
+.bloc.docs .gros.doc[aria-disabled]{opacity:.7}

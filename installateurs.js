@@ -146,9 +146,10 @@ function blocChantier(f, p){
   else if(!SB.connecte()) etat = '<p class="hint">Visible par : <b>'+esc(c.equipe.join(", "))+'</b>. Connecte-toi pour vérifier la publication et voir les photos.</p>'+boutonConnexion();
   else {
     const e = etatChantier.get(pid);
-    if(e === undefined){ etatChantier.set(pid, "…"); SB.rest("chantiers?select=maj_le,technique,rapports(statut,resultat,maj_le,contenu)&projet_id=eq." + encodeURIComponent(pid)).then(r => { etatChantier.set(pid, r[0] || null); x.rerender(); }).catch(err => { etatChantier.set(pid, "erreur"); if(err.statut === 401) x.rerender(); }); }
+    if(e === undefined){ etatChantier.set(pid, "…"); SB.rest("chantiers?select=" + SEL_CHANTIER + "&projet_id=eq." + encodeURIComponent(pid)).then(r => { etatChantier.set(pid, r[0] || null); x.rerender(); }).catch(err => { etatChantier.set(pid, "erreur"); if(err.statut === 401) x.rerender(); }); }
     etat = '<p class="hint">Visible par : <b>'+esc(c.equipe.join(", "))+'</b> · '+(e && e.maj_le ? 'publié dans l’espace installateurs (mis à jour le '+esc(x.frDate(e.maj_le.slice(0,10)))+' à '+esc(e.maj_le.slice(11,16))+')' : e === null ? 'publication en cours (quelques minutes après l’enregistrement)' : e === "erreur" ? 'état de publication indisponible' : 'vérification…')+'</p>';
     const rap = e && e.maj_le ? (Array.isArray(e.rapports) ? e.rapports[0] : e.rapports) : null;
+    if(e && e.id) etat += blocEquipe(f, pid, e);
     if(rap && self.TECH) etat += '<details class="sbi-det"><summary>Rapport de mise en service ('+(rap.statut === "termine" ? esc(self.TECH.RESULTATS[rap.resultat] || "terminé") : "en cours")+')</summary>'+self.TECH.rapportHtml(rap, c.type, "pose")+'</details>';
   }
   return '<section class="sbi-fiche"><div class="sbi-fiche-h"><h3 style="margin:0">Fiche installateur</h3>'+(x.S.canEdit?'<button class="btn ghost" data-sbi="fiche">Modifier la fiche chantier</button>':'')+'</div>'+
@@ -179,6 +180,71 @@ function ficheChantier(){
     try{ await x.setProjet(f.id, p.id, { chantier }); etatChantier.delete(pidDe(f, p)); x.closeSheet(); x.toast("Fiche chantier enregistrée : publiée chez les installateurs d’ici quelques minutes"); x.rerender(); }
     catch(e){ ev.target.disabled = false; x.failToast(e); }
   });
+}
+
+/* ---------- dossier de chantier donné à l'équipe, accès, envoi immédiat ---------- */
+const SEL_CHANTIER = "id,maj_le,date_debut,technique,rapports(statut,resultat,maj_le,contenu),chantier_documents(id,type,titre,source,taille,cree_le),chantier_installateurs(installateur_id,premier_acces,date_debut,profiles(nom,code_equipe))";
+const TYPES_DOC = { fiche_pose:"Fiche installateur", fiche_elec:"Fiche électricité", schema:"Schéma de principe", plan:"Plan" };
+const INTERDIT = /devis|facture|prix|tarif|acompte|aide|maprime|cee|etude|bon.de.commande|contrat|marge/i;
+const sansAccent = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+function typeDevine(nom){ const n = sansAccent(nom).toLowerCase();
+  return /electri/.test(n) ? "fiche_elec" : /schema/.test(n) ? "schema" : /plan|implantation/.test(n) ? "plan" : "fiche_pose"; }
+const MIME_DOC = { pdf:"application/pdf", jpg:"image/jpeg", jpeg:"image/jpeg", png:"image/png" };
+const extDe = n => (String(n || "").split(".").pop() || "").toLowerCase();
+/* Fin d'accès : mêmes règles que prive.fin_acces (base) : 14 jours après le premier accès, pas avant le jour du chantier. */
+function finAcces(premier, arrivee, debut){
+  if(!premier) return null;
+  const d = arrivee || debut, j = d ? new Date(new Date(d + "T00:00:00+01:00").getTime() + 864e5) : null;
+  return new Date(Math.max(new Date(premier).getTime(), j ? j.getTime() : 0) + 14 * 864e5);
+}
+const jourFr = t => new Date(t).toLocaleDateString("fr-FR", { day:"2-digit", month:"2-digit", timeZone:"Europe/Paris" });
+const heureFr = t => new Date(t).toLocaleTimeString("fr-FR", { hour:"2-digit", minute:"2-digit", timeZone:"Europe/Paris" });
+function blocEquipe(f, pid, e){
+  const x = X(), edit = x.S.canEdit, docs = e.chantier_documents || [], aff = e.chantier_installateurs || [];
+  const partages = new Set(docs.map(d => d.source).filter(Boolean));
+  const candidats = (x.allDocs ? x.allDocs() : []).filter(d => d.dossier === f.id && d.cat === "chantier" && MIME_DOC[extDe(d.nom || d.fichier)] && !partages.has(d.id));
+  let h = '<div class="sbi-equipe"><h4>Dossier de chantier sur les téléphones</h4>';
+  h += docs.length ? '<ul class="sbi-docs">'+docs.map(d => '<li><b>'+esc(TYPES_DOC[d.type] || d.type)+'</b> · '+esc(d.titre)+' <small>ajouté le '+esc(jourFr(d.cree_le))+'</small>'+(edit ? ' <button class="btn ghost petit" data-sbi-retirer="'+esc(d.id)+'" data-pid="'+esc(pid)+'">Retirer</button>' : '')+'</li>').join("")+'</ul>'
+    : '<p class="hint">Aucun document donné à l’équipe pour l’instant.</p>';
+  if(edit && candidats.length) h += '<p class="hint">Documents de l’onglet « Dossier chantier » que tu peux leur donner (ils s’ouvrent sur le téléphone, même sans réseau) :</p><ul class="sbi-docs">'+candidats.map(d => {
+      const bloque = INTERDIT.test(sansAccent(d.nom || d.titre));
+      return '<li>'+esc(d.titre || d.nom)+(bloque ? ' <small class="err">document interne : ne peut pas être donné</small>' : ' <select data-sbi-type="'+esc(d.id)+'">'+Object.entries(TYPES_DOC).map(([k, l]) => '<option value="'+k+'"'+(k === typeDevine(d.nom || d.titre) ? ' selected' : '')+'>'+esc(l)+'</option>').join("")+'</select> <button class="btn petit" data-sbi-donner="'+esc(d.id)+'" data-pid="'+esc(pid)+'" data-ch="'+esc(e.id)+'">Donner à l’équipe</button>')+'</li>'; }).join("")+'</ul>';
+  else if(edit && !docs.length) h += '<p class="hint">Génère le dossier chantier (fiche installateur, fiche électricité, schéma) : il apparaîtra ici.</p>';
+  h += '<h4>Accès des personnes affectées <small class="hint">2 semaines après le premier accès, pas avant le jour du chantier</small></h4><ul class="sbi-docs">'+aff.map(a => {
+      const fin = finAcces(a.premier_acces, a.date_debut, e.date_debut), nom = (a.profiles && a.profiles.nom) || "?", fini = fin && fin <= new Date();
+      return '<li><b>'+esc(nom)+'</b> · '+(!a.premier_acces ? 'pas encore ouverte' : fini ? '<span class="err">accès terminé le '+esc(jourFr(fin - 1))+'</span>' : 'ouverte le '+esc(jourFr(a.premier_acces))+' à '+esc(heureFr(a.premier_acces))+', jusqu’au '+esc(jourFr(fin - 1))+' inclus')+
+        (edit && a.premier_acces ? ' <button class="btn ghost petit" data-sbi-rouvrir="'+esc(a.installateur_id)+'" data-ch="'+esc(e.id)+'" data-pid="'+esc(pid)+'">'+(fini ? 'Rouvrir 2 semaines' : 'Prolonger : 2 semaines à partir d’aujourd’hui')+'</button>' : '')+'</li>'; }).join("")+'</ul>';
+  return h + boutonEnvoi(pid, e) + '</div>';
+}
+/* Envoi immédiat (dernière minute) : lance la synchronisation sans attendre la demi-heure et suit l'arrivée dans la base. */
+const envois = new Map();   // pid → { etat, texte }
+const signature = e => e ? (e.maj_le || "") + "|" + (e.chantier_installateurs || []).map(a => a.installateur_id).sort().join(",") : "";
+function boutonEnvoi(pid, e){
+  const x = X(); if(!x.S.canEdit) return "";
+  const v = envois.get(pid);
+  return '<div class="sbi-envoi"><button class="btn" data-sbi-envoyer="'+esc(pid)+'"'+(v && v.etat === "envoi" ? " disabled" : "")+'>Envoyer maintenant sur les téléphones</button>'+
+    (v ? '<p class="hint '+esc(v.etat)+'">'+esc(v.texte)+'</p>' : '<p class="hint">Sans ce bouton, l’envoi se fait tout seul dans les minutes qui suivent l’enregistrement, et toutes les 30 minutes.</p>')+'</div>';
+}
+async function envoyerMaintenant(pid){
+  const x = X(), lire = async () => (await SB.rest("chantiers?select=" + SEL_CHANTIER + "&projet_id=eq." + encodeURIComponent(pid)))[0] || null;
+  let avant = null; try{ avant = signature(await lire()); }catch(e){ return echec(e); }
+  let lance = false;
+  try{ if(x.GH && x.S.cfg && x.S.cfg.repo){ await x.GH.req("POST", "/repos/" + x.S.cfg.repo + "/actions/workflows/supabase-synchro.yml/dispatches", { ref: x.S.cfg.branch || "main" }); lance = true; } }catch(e){}
+  envois.set(pid, { etat:"envoi", texte: (lance ? "Synchronisation lancée" : "Synchronisation automatique en cours") + " à " + heureFr(Date.now()) + " : arrivée dans 1 à 2 minutes…" }); x.rerender();
+  const t0 = Date.now();
+  const tour = async () => {
+    let e = null; try{ e = await lire(); }catch(err){}
+    if(e && signature(e) !== avant){
+      etatChantier.set(pid, e);
+      envois.set(pid, { etat:"ok", texte:"Arrivé à " + heureFr(Date.now()) + " ✓ Les téléphones l’affichent dans les 2 minutes si l’application est ouverte, sinon dès qu’elle s’ouvre." });
+      if(self.CRMT && self.CRMT.oublier) self.CRMT.oublier(pid.split("/")[0]);
+      x.rerender();
+      return;
+    }
+    if(Date.now() - t0 > 4 * 60000){ envois.set(pid, { etat: e ? "ok" : "err", texte: e ? "Rien n’a changé depuis le dernier envoi : les téléphones ont déjà la dernière version." : "Pas encore arrivé après 4 minutes. Vérifie que la fiche est bien enregistrée, puis réessaie." }); x.rerender(); return; }
+    setTimeout(tour, 15000);
+  };
+  setTimeout(tour, 20000);
 }
 
 /* ---------- suivi des photos obligatoires (avancement du jour, installation terminée) ---------- */
@@ -307,10 +373,33 @@ document.addEventListener("click", async e => {
   if(a === "fiche"){ ficheChantier(); return; }
   if(a === "nouveau"){ feuilleCompte(null); return; }
   if(b.dataset.sbiC){ feuilleCompte((comptesCache || []).find(c => c.id === b.dataset.sbiC)); return; }
+  if(b.dataset.sbiEnvoyer){ b.disabled = true; envoyerMaintenant(b.dataset.sbiEnvoyer); return; }
+  if(b.dataset.sbiRouvrir){ b.disabled = true;
+    try{ await SB.rest("chantier_installateurs?chantier_id=eq." + b.dataset.ch + "&installateur_id=eq." + b.dataset.sbiRouvrir, { method:"PATCH", body:{ premier_acces: new Date().toISOString() }, prefer:"return=minimal" });
+      etatChantier.delete(b.dataset.pid); X().toast("Accès rouvert pour 2 semaines"); X().rerender(); }
+    catch(err){ b.disabled = false; echec(err); } return; }
+  if(b.dataset.sbiRetirer){ if(!confirm("Retirer ce document des téléphones de l’équipe ?")) return; b.disabled = true;
+    try{ const d = await SB.rest("chantier_documents?id=eq." + b.dataset.sbiRetirer + "&select=chemin", { method:"DELETE", prefer:"return=representation" });
+      if(d && d[0]) await fetch(SB_URL + "/storage/v1/object/documents", { method:"DELETE", headers:{ apikey:SB_KEY, Authorization:"Bearer " + await SB.jeton(), "Content-Type":"application/json" }, body:JSON.stringify({ prefixes:[d[0].chemin] }) });
+      etatChantier.delete(b.dataset.pid); X().toast("Document retiré des téléphones"); X().rerender(); }
+    catch(err){ b.disabled = false; echec(err); } return; }
+  if(b.dataset.sbiDonner){ const x = X(), d = x.allDocs().find(q => q.id === b.dataset.sbiDonner); if(!d) return;
+    if(INTERDIT.test(sansAccent(d.nom || d.titre))) return x.toast("Document interne : il ne peut pas être donné à l’équipe.");
+    const sel = document.querySelector('[data-sbi-type="' + CSS.escape(d.id) + '"]'), type = sel ? sel.value : typeDevine(d.nom);
+    const ext = extDe(d.nom || d.fichier), mime = MIME_DOC[ext]; b.disabled = true; b.textContent = "Envoi…";
+    try{
+      const blob = await x.getBlob(d.fichier, mime); if(!blob) throw new Error("Fichier pas encore disponible (publication en cours) : réessaie dans une minute.");
+      if(blob.size > 15 * 1048576) throw new Error("Fichier trop lourd (15 Mo maximum).");
+      const id = crypto.randomUUID(), chemin = b.dataset.ch + "/" + id + "." + (ext === "jpeg" ? "jpg" : ext);
+      const r = await fetch(SB_URL + "/storage/v1/object/documents/" + chemin, { method:"POST", headers:{ apikey:SB_KEY, Authorization:"Bearer " + await SB.jeton(), "Content-Type":mime, "x-upsert":"false" }, body:blob });
+      if(!r.ok) throw new Error("Envoi refusé (" + r.status + ")");
+      await SB.rest("chantier_documents", { method:"POST", prefer:"return=minimal", body:{ id, chantier_id:b.dataset.ch, type, titre:String(d.titre || d.nom).slice(0, 200), chemin, mime, taille:blob.size, source:d.id } });
+      etatChantier.delete(b.dataset.pid); x.toast(TYPES_DOC[type] + " donnée à l’équipe : sur leur téléphone dans les 2 minutes"); x.rerender();
+    }catch(err){ b.disabled = false; b.textContent = "Donner à l’équipe"; echec(err); } return; }
   if(b.dataset.sbiDl){ b.disabled = true;
     try{ const u = (await SB.urlsSignees([b.dataset.sbiDl], 120))[b.dataset.sbiDl]; const r = await fetch(u); if(!r.ok) throw new Error("Téléchargement impossible ("+r.status+")"); X().download(await r.blob(), b.dataset.nom); }
     catch(err){ echec(err); } finally { b.disabled = false; } return; }
 }, true);
 
-self.CRMI = { vue, blocChantier, blocPhotos, SB, chantierPour, apercu };
+self.CRMI = { vue, blocChantier, blocPhotos, SB, chantierPour, apercu, boutonEnvoi, envoyerMaintenant, envois };
 })();

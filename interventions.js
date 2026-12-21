@@ -40,7 +40,8 @@ function bloc(f){
       '<b>'+esc(it.date ? x.frDate(it.date) + (it.demi ? " " + (it.demi === "matin" ? "matin" : "après-midi") : "") : "Date à fixer")+'</b><span class="hint">'+esc((it.techniciens || []).join(", ") || "aucun technicien")+' · '+esc(STATUTS[it.statut] || "Planifiée")+'</span></div>'+
       '<p>'+esc([quoi, (it.panne && it.panne.code_erreur) ? "code " + it.panne.code_erreur : "", ((it.panne && it.panne.categories) || []).slice(0, 2).join(", ")].filter(Boolean).join(" · ") || "—")+'</p>'+rap+
       '<div class="tk-act">'+(r ? '<button class="btn ghost" data-int-rapport="'+esc(it.id)+'">Voir le rapport</button>' : "")+
-      (x.S.canEdit && it.statut !== "annulee" ? '<button class="btn ghost" data-int-edit="'+esc(it.id)+'">Modifier</button>'+(it.statut !== "faite" ? '<button class="btn ghost" data-int-faite="'+esc(it.id)+'">Clôturer</button>' : "") : "")+'</div></li>';
+      (x.S.canEdit && it.statut !== "annulee" ? '<button class="btn ghost" data-int-edit="'+esc(it.id)+'">Modifier</button>'+(it.statut !== "faite" ? '<button class="btn ghost" data-int-faite="'+esc(it.id)+'">Clôturer</button>' : "") : "")+'</div>'+
+      (connecte && self.CRMI && self.CRMI.boutonEnvoi && it.statut !== "annulee" && it.statut !== "faite" && (it.techniciens || []).length ? self.CRMI.boutonEnvoi(pid) : "")+'</li>';
   };
   return '<section class="tk-section"><div class="sechead"><h3 style="margin:0">Interventions techniciens <small class="hint">SAV, dépannage, entretien</small></h3>'+(x.S.canEdit ? '<button class="btn ghost" data-int-new="'+esc(f.id)+'">+ Intervention</button>' : "")+'</div>'+
     (l.length ? '<ul class="list">'+l.map(ligne).join("")+'</ul>' : '<p class="empty">Aucune intervention. « + Intervention » crée un SAV, un dépannage ou un entretien et l’envoie au technicien choisi.</p>')+
@@ -179,5 +180,5 @@ document.addEventListener("click", e => {
   if(b.dataset.intFaite){ e.stopPropagation(); const r = trouve(b.dataset.intFaite); if(r && r[1]) cloturer(r[0], r[1]); return; }
 }, true);
 
-self.CRMT = { bloc, planItems, pidDe, infoPid, chargerEtat };
+self.CRMT = { bloc, planItems, pidDe, infoPid, chargerEtat, oublier: id => etat.delete(id) };
 })();

@@ -1550,7 +1550,7 @@ function vLogin(errMsg){
   vLogin();
 })();
 /* Passerelle vers installateurs.js (espace installateurs Supabase) */
-self.CRMX={S,$,view,P,esc,toast,failToast,sheet,closeSheet,rerender,setProjet,coordOf,getP,pget,projetsOf,projet,projLabel,routeIds,today,frShort,frDate,clients,D,equipeBlock,ENERGIES,EQUIPE_PAC,EQUIPE_BOIS,EQUIPE_MES,updateJson,envoyer,addEntretien,parcItems,refsOfP,requireEdit,setHead,setTab,download};
+self.CRMX={S,$,view,GH,allDocs,getBlob,P,esc,toast,failToast,sheet,closeSheet,rerender,setProjet,coordOf,getP,pget,projetsOf,projet,projLabel,routeIds,today,frShort,frDate,clients,D,equipeBlock,ENERGIES,EQUIPE_PAC,EQUIPE_BOIS,EQUIPE_MES,updateJson,envoyer,addEntretien,parcItems,refsOfP,requireEdit,setHead,setTab,download};
 })();
 
 document.addEventListener("change",async e=>{ const c=e.target.closest&&e.target.closest("input[data-apiece]"); if(!c||!S.ready||!S.canEdit) return; const p=S.curP; if(!p) return; const k=c.dataset.apiece, a=Object.assign({},p.aides||{}); const cur=Object.assign({},a[k]); cur.pieces=Object.assign({},cur.pieces,{[c.dataset.pn]:c.checked}); a[k]=cur;
