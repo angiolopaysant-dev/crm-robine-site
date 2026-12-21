@@ -478,3 +478,23 @@ html[data-proj="bois"] .btn:not(.ghost),html[data-proj="bois"] button.primary{ba
 .user.off{opacity:.55}
 .eq-date{display:inline-flex;align-items:center;gap:6px;font-size:.85rem;color:var(--muted)}
 .eq-date input{padding:5px 7px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+/* ---------- Interventions techniciens (interventions.js, chantiers/technique.js) ---------- */
+.tk-section{margin-top:14px}
+.tk-int{display:flex;flex-direction:column;gap:6px}.tk-int.off{opacity:.5}
+.tk-int-h{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tk-int p{margin:0}
+.tk-act{display:flex;gap:6px;flex-wrap:wrap}
+.tk-badge{display:inline-block;border-radius:6px;padding:2px 8px;font-size:.78rem;font-weight:800;color:#fff;background:#2a6f6a}
+.tk-badge.sav{background:#b3261e}.tk-badge.depannage{background:#c4500a}.tk-badge.entretien{background:#2a6f6a}.tk-badge.urgent{background:#000}
+.tk-etat{font-size:.85rem;color:var(--muted)}.tk-etat.resolu{color:#1d7a3a;font-weight:700}.tk-etat.non_resolu,.tk-etat.provisoire{color:#b3261e;font-weight:700}
+.tk-seg{display:grid;grid-template-columns:repeat(3,1fr);margin-bottom:8px}
+.tk-h{margin:16px 0 6px;border-top:1px solid var(--line);padding-top:12px}
+.tk-sym{gap:6px}.tk-sym .chip{cursor:pointer;border:1px solid var(--line)}.tk-sym .chip[aria-pressed=true]{background:#b3261e;color:#fff;border-color:#b3261e}
+.tk-bloc{margin:8px 0}.tk-bloc h4,.tk-rapport h4{margin:12px 0 6px;font-size:.9rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.tk-grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px}
+.tk-l{background:var(--sunk);border-radius:8px;padding:6px 9px;display:flex;flex-direction:column}.tk-l small{color:var(--muted);font-size:.75rem}
+.tk-desc{white-space:pre-wrap;margin:0;background:var(--sunk);border-radius:8px;padding:8px 10px}
+.tk-res{font-weight:800;padding:8px 12px;border-radius:8px;background:var(--sunk);margin:8px 0}.tk-res.resolu{background:#dff3e4;color:#1d7a3a}.tk-res.provisoire,.tk-res.non_resolu{background:#fde4e1;color:#b3261e}
+.tk-check,.tk-pieces{margin:0;padding-left:4px;list-style:none;display:flex;flex-direction:column;gap:3px}.tk-check li.defaut{color:#b3261e}.tk-check li.na{color:var(--muted)}
+.plan tr.band.tech th{background:linear-gradient(90deg,#1f5450,#2a6f6a)}
+.pl-b.tk.sav{outline:3px solid #b3261e}.pl-b.tk.depannage{outline:3px solid #c4500a}.pl-b.tk.entretien{outline:3px solid #2a6f6a}

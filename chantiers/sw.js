@@ -1,7 +1,7 @@
 /* Service worker de l'application Chantiers : l'application s'ouvre même sans réseau.
    Les données (Supabase) ne passent jamais par ce cache. */
-const SHELL = "chantiers-v2";
-const FILES = ["./", "index.html", "style.css", "app.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
+const SHELL = "chantiers-v3";
+const FILES = ["./", "index.html", "style.css", "app.js", "technique.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("chantiers-") && k !== SHELL).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", e => {

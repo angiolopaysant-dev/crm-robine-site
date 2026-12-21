@@ -11,6 +11,7 @@ const LOCALE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && localStor
 const SB_URL = LOCALE ? "http://127.0.0.1:54321" : "https://srnvgpdefddwxwbkadtj.supabase.co";
 const SB_KEY = LOCALE ? (localStorage.getItem("crm-sb-local-key") || "") : "sb_publishable_OHrLBex-Cn_aRvgk6oO9EA_vsehQy9G"; // clé publique
 const DOMAINE = "crm.robine.invalid";
+const K_RAPPORTS = "chantiers-rapports", K_BROUILLON = "chantiers-brouillon-";
 const K_SESSION = "chantiers-session", K_CACHE = "chantiers-cache", K_ID = "chantiers-identifiant", K_IOS = "chantiers-astuce-ios";
 const TYPES = { airair:"PAC air/air", aireau:"PAC air/eau", bois:"Poêle à bois" };
 const PHOTOS = [["avant","Avant"],["pendant","Pendant"],["apres","Après"],["anomalie","Problème"]];
@@ -92,17 +93,18 @@ async function seConnecter(identifiant, mdp){
   S.session.profil = p[0]; lsSet(K_SESSION, S.session); lsSet(K_ID, identifiant);
 }
 async function seDeconnecter(){
-  const n = S.file.length;
-  if(n && !confirm(n + " photo(s) ne sont pas encore envoyées. Elles seront perdues si tu te déconnectes. Continuer ?")) return;
+  const n = S.file.length + rapportsFile().length;
+  if(n && !confirm(n + " photo(s) ou rapport(s) ne sont pas encore envoyés. Elles seront perdues si tu te déconnectes. Continuer ?")) return;
   if(!n && !confirm("Se déconnecter de l’application ?")) return;
   const s = S.session;
   if(s) appel(SB_URL + "/auth/v1/logout", { method:"POST", headers:{ apikey:SB_KEY, Authorization:"Bearer " + s.access_token } }).catch(() => {});
-  await idb.vider().catch(() => {}); S.file = [];
+  await idb.vider().catch(() => {}); S.file = []; localStorage.removeItem(K_RAPPORTS);
+  Object.keys(localStorage).filter(k => k.startsWith(K_BROUILLON)).forEach(k => localStorage.removeItem(k));
   finSession("");
 }
 
 /* ---------- chantiers ---------- */
-const CHAMPS = "id,type,titre,client_nom,client_telephone,adresse,code_postal,ville,acces,notes_pose,date_debut,date_fin,demi_debut,demi_fin,statut,maj_le,chantier_materiel(ordre,reference,designation,quantite)";
+const CHAMPS = "id,type,nature,urgence,technique,rapports(statut,resultat,maj_le,contenu),titre,client_nom,client_telephone,adresse,code_postal,ville,acces,notes_pose,date_debut,date_fin,demi_debut,demi_fin,statut,maj_le,chantier_materiel(ordre,reference,designation,quantite)";
 async function charger(){
   if(!S.session || S.chargement) return; S.chargement = true; majBarre();
   try{
@@ -120,6 +122,10 @@ async function charger(){
   }finally{ S.chargement = false; }
   rendre();
 }
+const TK = () => self.TECH;
+const natureDe = c => c.nature && c.nature !== "pose" ? c.nature : "pose";
+const libNature = c => natureDe(c) === "pose" ? (estMes() ? "Mise en service" : "") : TK().NATURES[c.nature];
+const avecRapport = c => natureDe(c) !== "pose" || estMes() || (S.session && S.session.profil && S.session.profil.role === "staff");
 const estMes = () => S.session && S.session.profil && S.session.profil.equipe === "mes";
 /* Dates « pour moi » : la date d'arrivée propre à la personne (mise en service, renfort) prime. */
 function mesDates(x){
@@ -188,6 +194,7 @@ async function viderFile(){
   if(envoiEnCours || !S.session) return; envoiEnCours = true; clearTimeout(relance);
   let envoyees = 0, coupure = false;
   try{
+    await envoyerRapports().catch(e => { if(e instanceof HorsLigne || e.statut === 401) coupure = true; });
     await relireFile();
     for(const p of S.file.filter(x => !x.erreur && x.uid === S.session.uid)){
       majBarre(true);
@@ -203,7 +210,7 @@ async function viderFile(){
   }finally{
     envoiEnCours = false; await relireFile();
     if(envoyees) toast(envoyees > 1 ? envoyees + " photos envoyées" : "Photo envoyée");
-    if(S.session && S.file.some(x => !x.erreur && x.uid === S.session.uid)) relance = setTimeout(viderFile, coupure ? 30000 : 10000);
+    if(S.session && (rapportsFile().length || S.file.some(x => !x.erreur && x.uid === S.session.uid))) relance = setTimeout(viderFile, coupure ? 30000 : 10000);
     if(envoyees && location.hash.startsWith("#c-")) rendre();
   }
 }
@@ -213,9 +220,9 @@ let toastT = 0;
 function toast(m){ const t = $("toast"); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 3500); }
 function majBarre(envoi){
   const b = $("barre"); if(!b) return;
-  const att = S.file.filter(x => !x.erreur).length, err = S.file.length - att;
+  const att = S.file.filter(x => !x.erreur).length + rapportsFile().length, err = S.file.length - S.file.filter(x => !x.erreur).length;
   if(!S.session){ b.hidden = true; return; }
-  if(att){ b.hidden = false; b.className = "barre attente"; b.textContent = (envoiEnCours || envoi ? "Envoi en cours… " : "") + att + (att > 1 ? " photos en attente" : " photo en attente") + (S.horsLigne || !navigator.onLine ? (att > 1 ? " : elles partiront" : " : elle partira") + " dès que le réseau revient" : ""); }
+  if(att){ b.hidden = false; b.className = "barre attente"; b.textContent = (envoiEnCours || envoi ? "Envoi en cours… " : "") + att + (att > 1 ? " envois en attente" : " envoi en attente") + (S.horsLigne || !navigator.onLine ? (att > 1 ? " : ils partiront" : " : il partira") + " dès que le réseau revient" : ""); }
   else if(err){ b.hidden = false; b.className = "barre erreur"; b.textContent = err + (err > 1 ? " photos non envoyées" : " photo non envoyée") + " : ouvre le chantier pour les voir"; }
   else if(S.horsLigne){ b.hidden = false; b.className = "barre horsligne"; b.textContent = "Hors connexion : affichage des dernières informations reçues" + (S.cache ? " (" + heure(S.cache.t) + ")" : ""); }
   else b.hidden = true;
@@ -225,6 +232,7 @@ function rendre(){
   if(!S.session) return ecranConnexion();
   const h = location.hash;
   if(h.startsWith("#c-")) return ecranChantier(decodeURIComponent(h.slice(3)));
+  if(h.startsWith("#r-")) return ecranRapport(decodeURIComponent(h.slice(3)));
   ecranListe();
 }
 function entete(retour){
@@ -257,10 +265,11 @@ function groupes(){
 }
 function carte(x){
   const c = x.c, enAttente = S.file.filter(p => p.chantier_id === c.id).length, d = mesDates(x);
-  return '<a class="carte '+esc(c.type)+'" href="#c-'+encodeURIComponent(c.id)+'"><span class="c-date">'+esc(d.debut?jourCourt(d.debut)+(d.fin&&d.fin!==d.debut?' → '+jourCourt(d.fin):''):'Date à fixer')+'</span>'+
+  const nat = libNature(c), rap = rapportDe(c);
+  return '<a class="carte '+esc(c.type)+(natureDe(c)!=="pose"?' int '+esc(c.nature):'')+'" href="#c-'+encodeURIComponent(c.id)+'">'+(nat?'<span class="badge '+esc(natureDe(c))+'">'+esc(nat)+'</span>':'')+(c.urgence==="urgente"?'<span class="badge urgent">Urgent</span>':'')+'<span class="c-date">'+esc(d.debut?jourCourt(d.debut)+(d.fin&&d.fin!==d.debut?' → '+jourCourt(d.fin):''):'Date à fixer')+'</span>'+
     '<b class="c-nom">'+esc(c.client_nom)+'</b><span class="c-lieu">'+esc(villeDe(c)||"Adresse à compléter")+'</span>'+
     '<span class="c-type"><i class="pastille '+esc(c.type)+'"></i>'+esc(TYPES[c.type]||"")+(c.titre?' · '+esc(c.titre):'')+'</span>'+
-    (enAttente?'<span class="c-att">'+enAttente+' photo(s) à envoyer</span>':'')+'</a>';
+    (enAttente?'<span class="c-att">'+enAttente+' photo(s) à envoyer</span>':'')+(avecRapport(c)?'<span class="c-rap '+(rap&&rap.statut==="termine"?"ok":"")+'">'+(rapportEnAttente(c.id)?"Rapport à envoyer":rap?(rap.statut==="termine"?"Rapport envoyé":"Rapport commencé"):"Rapport à faire")+'</span>':'')+'</a>';
 }
 function ecranListe(){
   document.title = "Mes chantiers · ROBINE ÉNERGIES";
@@ -269,7 +278,7 @@ function ecranListe(){
   const vide = !S.cache ? '<p class="vide">'+(S.chargement?'Chargement de tes chantiers…':'Pas encore de données : il faut du réseau pour la première ouverture.')+'</p>'
     : (!g.jour.length && !g.avenir.length && !g.sansdate.length && !g.passes.length) ? '<p class="vide">Aucun chantier ne t’est affecté pour l’instant. Le bureau t’ajoute depuis le planning.</p>' : "";
   vue.innerHTML = entete(false)+'<main class="liste">'+(staff?'<p class="info">Vue du personnel : tous les chantiers publiés.</p>':'')+
-    (estMes()?'<p class="info">Technicien : tes mises en service.</p>':'')+
+    (estMes()?'<p class="info">Technicien : mises en service, SAV, dépannages et entretiens.</p>':'')+
     '<button class="moyen" id="maj">'+(S.chargement?'Mise à jour…':'Actualiser')+'</button>'+(S.cache?'<p class="maj">Mis à jour à '+heure(S.cache.t)+'</p>':'')+
     vide+(S.cache&&vide===""?bloc("Aujourd’hui", g.jour, true)+bloc("À venir", g.avenir)+bloc("Date à fixer", g.sansdate)+
     (g.passes.length?'<details class="passes"><summary>Chantiers passés ('+g.passes.length+')</summary>'+g.passes.map(carte).join("")+'</details>':''):'')+
@@ -294,10 +303,13 @@ function ecranChantier(id){
   const enAttente = S.file.filter(p => p.chantier_id === id);
   vue.innerHTML = entete(true)+'<main class="fiche">'+
     '<p class="f-type"><i class="pastille '+esc(c.type)+'"></i>'+esc(TYPES[c.type]||"")+(c.titre?' · '+esc(c.titre):'')+(c.statut==="termine"&&!estMes()?' · <b>terminé</b>':'')+'</p>'+
-    '<h1>'+esc(c.client_nom)+'</h1><p class="f-quand">'+(estMes()?'Mise en service : ':'')+esc(quand(x))+'</p>'+
+    (libNature(c)?'<p class="f-nat"><span class="badge '+esc(natureDe(c))+'">'+esc(libNature(c))+'</span>'+(c.urgence==="urgente"?'<span class="badge urgent">Urgent</span>':'')+'</p>':'')+
+    '<h1>'+esc(c.client_nom)+'</h1><p class="f-quand">'+esc(quand(x))+'</p>'+
     '<div class="bloc"><small>Adresse</small><p class="grand">'+(adr?esc(adr):'<i>Adresse non renseignée : demande au bureau.</i>')+'</p>'+
       (adr?'<a class="gros" href="https://www.google.com/maps/dir/?api=1&amp;destination='+encodeURIComponent(adr)+'" target="_blank" rel="noopener">Itinéraire</a><a class="lien" href="https://waze.com/ul?navigate=yes&amp;q='+encodeURIComponent(adr)+'" target="_blank" rel="noopener">Ouvrir dans Waze</a>':'')+'</div>'+
     '<div class="bloc"><small>Client</small><p class="grand">'+esc(c.client_nom)+'</p>'+(tel?'<a class="gros vert" href="tel:'+esc(tel)+'">Appeler · '+esc(c.client_telephone)+'</a>':'<p><i>Téléphone non renseigné.</i></p>')+'</div>'+
+    (c.technique?'<div class="bloc tech">'+TK().ficheHtml(c.technique, natureDe(c))+'</div>':'')+
+    (avecRapport(c)?blocRapport(c):'')+
     (c.acces?'<div class="bloc"><small>Accès et consignes</small><p class="texte">'+esc(c.acces)+'</p></div>':'')+
     ((c.chantier_materiel||[]).length?'<div class="bloc"><small>Matériel à installer</small><ul class="mat">'+c.chantier_materiel.map(m=>'<li><b>'+esc(Number(m.quantite)%1?m.quantite:Number(m.quantite))+' ×</b> '+esc(m.designation)+(m.reference?'<span class="ref">'+esc(m.reference)+'</span>':'')+'</li>').join("")+'</ul></div>':'')+
     (c.notes_pose?'<div class="bloc"><small>Notes de pose</small><p class="texte">'+esc(c.notes_pose)+'</p></div>':'')+
@@ -327,6 +339,113 @@ async function photosChantier(id){
     const r = { liste, urls: await urlsSignees(liste.map(p => p.chemin)), t: Date.now() };
     S.photos.set(id, r); dessiner(r);
   }catch(e){ if($("ph-liste")) $("ph-liste").innerHTML = '<p class="vide">'+(e instanceof HorsLigne ? "Photos déjà envoyées : visibles quand le réseau revient." : esc(e.message))+'</p>'; }
+}
+
+/* ---------- rapport d'intervention ---------- */
+const rapportDe = c => Array.isArray(c.rapports) ? c.rapports[0] : c.rapports || null;
+const rapportsFile = () => (lsGet(K_RAPPORTS, []) || []).filter(q => S.session && q.uid === S.session.uid);
+const rapportEnAttente = id => rapportsFile().some(q => q.chantier_id === id);
+function blocRapport(c){
+  const r = rapportDe(c), att = rapportEnAttente(c.id), br = lsGet(K_BROUILLON + c.id, null);
+  const etat = att ? "Rapport enregistré sur le téléphone : il part dès que le réseau revient."
+    : r && r.statut === "termine" ? "Rapport envoyé au bureau : " + (TK().RESULTATS[r.resultat] || "terminé") + ". Tu peux encore le corriger."
+    : br || r ? "Rapport commencé, pas encore terminé." : "Rapport pas encore fait.";
+  return '<div class="bloc rapport"><small>'+(natureDe(c) === "pose" ? "Rapport de mise en service" : "Rapport d’intervention")+'</small><p>'+esc(etat)+'</p>'+
+    '<a class="gros '+(r && r.statut === "termine" ? "moyen" : "")+'" href="#r-'+encodeURIComponent(c.id)+'">'+(r || br ? "Ouvrir le rapport" : "Remplir le rapport")+'</a></div>';
+}
+function rapportDepart(c){
+  const br = lsGet(K_BROUILLON + c.id, null); if(br) return br;
+  const r = rapportDe(c), e = (c.technique && c.technique.equipement) || {};
+  if(r) return { contenu: JSON.parse(JSON.stringify(r.contenu || {})), resultat: r.resultat || "", statut: r.statut };
+  return { contenu: { fluide: { type: e.fluide || "" }, equipement_constate: { marque: e.marque || "", modele: e.modele_ext || "", serie: e.serie_ext || "" } }, resultat: "", statut: "brouillon" };
+}
+const heureMaintenant = () => new Date().toLocaleTimeString("fr-FR", { hour:"2-digit", minute:"2-digit", timeZone:"Europe/Paris" });
+function ecranRapport(id){
+  const x = ((S.cache && S.cache.liste) || []).find(y => y.c.id === id);
+  if(!x){ vue.innerHTML = entete(true)+'<main><p class="vide">Ce chantier n’est plus dans ta liste.</p></main>'; return; }
+  const c = x.c, nat = natureDe(c), en = c.type, d = rapportDepart(c), k = d.contenu, m = k.mesures || {}, f = k.fluide || {}, ce = k.equipement_constate || {}, ck = k.checklist || {};
+  const T = TK(), controles = T.controlesPour(nat, en);
+  const champ = (cle, lib, v, attr) => '<label>'+esc(lib)+'<input data-k="'+cle+'" value="'+esc(v || "")+'" '+(attr || "")+'></label>';
+  const zone = (cle, lib, v, ph) => '<label>'+esc(lib)+'<textarea data-k="'+cle+'" rows="3" maxlength="4000" placeholder="'+esc(ph || "")+'">'+esc(v || "")+'</textarea></label>';
+  const lignesPieces = (cle, l) => '<div class="pieces" data-pieces="'+cle+'">'+(l || []).map(pieceHtml).join("")+'</div><button type="button" class="moyen" data-ajout-piece="'+cle+'">+ Ajouter une pièce</button>';
+  document.title = "Rapport · " + c.client_nom;
+  vue.innerHTML = '<header class="haut"><a class="retour" href="#c-'+encodeURIComponent(id)+'">‹ Retour au chantier</a></header><main class="rapport-f">'+
+    '<p class="f-nat"><span class="badge '+esc(nat)+'">'+esc(nat === "pose" ? "Mise en service" : T.NATURES[nat])+'</span></p><h1>'+esc(c.client_nom)+'</h1>'+
+    '<p class="aide">Tout est gardé sur le téléphone pendant la saisie, même sans réseau. Jamais de prix ici.</p>'+
+    '<h2>Horaires</h2><div class="duo">'+champ("arrivee", "Arrivée", k.arrivee, 'type="time"')+champ("depart", "Départ", k.depart, 'type="time"')+'</div>'+
+    '<div class="duo"><button type="button" class="moyen" data-maintenant="arrivee">Arrivée : maintenant</button><button type="button" class="moyen" data-maintenant="depart">Départ : maintenant</button></div>'+
+    '<h2>Équipement relevé sur place</h2>'+champ("equipement_constate.marque", "Marque", ce.marque, 'list="l-marques"')+'<datalist id="l-marques">'+Object.keys(T.MARQUES).map(v => '<option value="'+esc(v)+'">').join("")+'</datalist>'+
+      champ("equipement_constate.modele", "Modèle (plaque signalétique)", ce.modele, 'autocapitalize="characters"')+champ("equipement_constate.serie", "N° de série", ce.serie, 'autocapitalize="characters"')+
+    '<h2>Diagnostic</h2>'+champ("codes", "Codes défaut relevés (historique compris)", k.codes, 'autocapitalize="characters" placeholder="Ex. U4, E6"')+
+      zone("constat", "Constat / diagnostic", k.constat, "Ce que tu as trouvé, la cause")+
+    '<h2>Mesures</h2><div class="mesures">'+T.mesuresPour(en).map(([cle, lib, u]) => '<label>'+esc(lib)+' <small>('+esc(u)+')</small><input data-k="mesures.'+cle+'" inputmode="decimal" value="'+esc(m[cle] ?? "")+'"></label>').join("")+'</div>'+
+    (en !== "bois" ? '<h2>Fluide frigorigène</h2>'+champ("fluide.type", "Fluide", f.type, 'list="l-fluides"')+'<datalist id="l-fluides">'+T.FLUIDES.map(v => '<option value="'+esc(v)+'">').join("")+'</datalist>'+
+      '<p class="lib">Contrôle d’étanchéité</p><div class="choix" data-choix="fluide.etancheite">'+[["ok","Pas de fuite"],["fuite","Fuite"],["","Non fait"]].map(([v, l]) => '<button type="button" data-v="'+v+'" aria-pressed="'+((f.etancheite || "") === v)+'" class="'+(v === "fuite" ? "rouge" : "")+'">'+l+'</button>').join("")+'</div>'+
+      champ("fluide.fuite_ou", "Fuite localisée (où)", f.fuite_ou)+'<div class="duo">'+champ("fluide.ajoute_kg", "Ajouté (kg)", f.ajoute_kg, 'inputmode="decimal"')+champ("fluide.recupere_kg", "Récupéré (kg)", f.recupere_kg, 'inputmode="decimal"')+'</div>'+
+      '<div class="duo">'+champ("fluide.detecteur", "Détecteur n°", f.detecteur)+champ("fluide.cerfa", "Fiche CERFA 15497 n°", f.cerfa)+'</div>' : "")+
+    (controles.length ? '<h2>Points contrôlés</h2><div class="controles">'+controles.map(l => '<div class="ctrl"><p>'+esc(l)+'</p><div class="choix" data-ctrl="'+esc(l)+'">'+[["ok","OK"],["defaut","Défaut"],["na","S.O."]].map(([v, t]) => '<button type="button" data-v="'+v+'" aria-pressed="'+(ck[l] === v)+'" class="'+(v === "defaut" ? "rouge" : "")+'">'+t+'</button>').join("")+'</div></div>').join("")+'</div>' : "")+
+    '<h2>Travaux</h2>'+zone("travaux", "Travaux réalisés", k.travaux, "Ce que tu as fait")+
+    '<h3>Pièces remplacées</h3>'+lignesPieces("pieces_remplacees", k.pieces_remplacees)+
+    '<h3>Pièces à commander</h3>'+lignesPieces("pieces_a_commander", k.pieces_a_commander)+
+    zone("suite", "Suite à donner (retour, devis, commande…)", k.suite)+zone("observations_client", "Observations du client", k.observations_client)+
+    '<h2>Résultat</h2><div class="choix grand3" data-choix="resultat">'+Object.entries(T.RESULTATS).map(([v, l]) => '<button type="button" data-v="'+v+'" aria-pressed="'+(d.resultat === v)+'" class="'+(v === "resolu" ? "vert" : "rouge")+'">'+esc(l)+'</button>').join("")+'</div>'+
+    '<p class="alerte" id="r-err" hidden></p><button class="gros" id="r-fini">Terminer et envoyer au bureau</button><button class="moyen" id="r-brouillon">Enregistrer sans terminer</button>'+
+    '<a class="lien" href="#c-'+encodeURIComponent(id)+'">Revenir au chantier (le brouillon est gardé)</a></main>';
+  const etatF = () => { const o = { contenu: lireForm(), resultat: (vue.querySelector('[data-choix=resultat] [aria-pressed=true]') || {}).dataset?.v || "", statut: d.statut }; return o; };
+  const garder = () => lsSet(K_BROUILLON + id, etatF());
+  vue.querySelectorAll("input,textarea").forEach(i => i.addEventListener("input", garder));
+  vue.querySelectorAll("[data-choix] button,[data-ctrl] button").forEach(b => b.onclick = () => { const g = b.parentElement, deja = b.getAttribute("aria-pressed") === "true";
+    g.querySelectorAll("button").forEach(y => y.setAttribute("aria-pressed", "false")); if(!(deja && g.dataset.ctrl)) b.setAttribute("aria-pressed", "true"); garder(); });
+  vue.querySelectorAll("[data-maintenant]").forEach(b => b.onclick = () => { vue.querySelector('[data-k="'+b.dataset.maintenant+'"]').value = heureMaintenant(); garder(); });
+  vue.querySelectorAll("[data-ajout-piece]").forEach(b => b.onclick = () => { vue.querySelector('[data-pieces="'+b.dataset.ajoutPiece+'"]').insertAdjacentHTML("beforeend", pieceHtml({})); lierPieces(garder); });
+  lierPieces(garder);
+  const envoyer = async (statut) => {
+    const o = etatF(), er = $("r-err"); er.hidden = true;
+    if(statut === "termine" && !o.resultat){ er.hidden = false; er.textContent = "Choisis le résultat : résolu, provisoire ou non résolu."; er.scrollIntoView({ block:"center" }); return; }
+    if(statut === "termine" && !o.contenu.travaux && !o.contenu.constat){ er.hidden = false; er.textContent = "Écris au moins le constat ou les travaux réalisés."; return; }
+    o.statut = statut;
+    const file = (lsGet(K_RAPPORTS, []) || []).filter(q => q.chantier_id !== id);
+    file.push({ chantier_id:id, uid:S.session.uid, statut, resultat:o.resultat || null, contenu:o.contenu, t:Date.now() });
+    lsSet(K_RAPPORTS, file); lsSet(K_BROUILLON + id, Object.assign(o, { statut }));
+    toast(statut === "termine" ? "Rapport enregistré : envoi au bureau" : "Brouillon enregistré");
+    location.hash = "#c-" + encodeURIComponent(id); viderFile();
+  };
+  $("r-fini").onclick = () => envoyer("termine"); $("r-brouillon").onclick = () => envoyer("brouillon");
+}
+const pieceHtml = p => '<div class="piece"><input class="q" inputmode="decimal" placeholder="Qté" value="'+esc(p.quantite ?? 1)+'"><input class="d" placeholder="Désignation" value="'+esc(p.designation || "")+'"><input class="r" placeholder="Référence" autocapitalize="characters" value="'+esc(p.reference || "")+'"><button type="button" class="petit x" aria-label="Retirer">×</button></div>';
+function lierPieces(garder){
+  vue.querySelectorAll(".piece input").forEach(i => i.oninput = garder);
+  vue.querySelectorAll(".piece .x").forEach(b => b.onclick = () => { b.parentElement.remove(); garder(); });
+}
+function lireForm(){
+  const o = {};
+  vue.querySelectorAll("[data-k]").forEach(i => { const v = i.value.trim(); if(v === "") return; const [a, b] = i.dataset.k.split("."); if(b){ (o[a] = o[a] || {})[b] = v; } else o[a] = v; });
+  const et = vue.querySelector('[data-choix="fluide.etancheite"] [aria-pressed=true]'); if(et && et.dataset.v) (o.fluide = o.fluide || {}).etancheite = et.dataset.v;
+  const ck = {}; vue.querySelectorAll("[data-ctrl]").forEach(g => { const b = g.querySelector("[aria-pressed=true]"); if(b) ck[g.dataset.ctrl] = b.dataset.v; }); if(Object.keys(ck).length) o.checklist = ck;
+  vue.querySelectorAll("[data-pieces]").forEach(g => { const l = [...g.querySelectorAll(".piece")].map(p => ({ quantite: Number(p.querySelector(".q").value.replace(",", ".")) || 1, designation: p.querySelector(".d").value.trim(), reference: p.querySelector(".r").value.trim() })).filter(p => p.designation || p.reference); if(l.length) o[g.dataset.pieces] = l; });
+  return o;
+}
+async function envoyerRapports(){
+  const file = rapportsFile(); if(!file.length) return;
+  for(const q of file){
+    const corps = { statut:q.statut, resultat:q.resultat, contenu:q.contenu };
+    try{
+      const r = await rest("rapports?chantier_id=eq." + q.chantier_id, { method:"PATCH", prefer:"return=representation", body:corps });
+      if(!r || !r.length) await rest("rapports", { method:"POST", prefer:"return=minimal", body:Object.assign({ chantier_id:q.chantier_id }, corps) });
+    }catch(e){
+      if(e instanceof HorsLigne || e.statut === 401) throw e;
+      if(e.statut !== 409 && e.statut !== 403) throw e;
+      if(e.statut === 409) continue; // créé entre-temps par un collègue : nouvel essai au prochain passage
+      toast("Rapport refusé : ce chantier ne t’est plus affecté. Il reste sur le téléphone, appelle le bureau.");
+      lsSet(K_RAPPORTS, (lsGet(K_RAPPORTS, []) || []).filter(y => y.chantier_id !== q.chantier_id)); continue;
+    }
+    lsSet(K_RAPPORTS, (lsGet(K_RAPPORTS, []) || []).filter(y => !(y.chantier_id === q.chantier_id && y.t === q.t)));
+    if(q.statut === "termine") localStorage.removeItem(K_BROUILLON + q.chantier_id);
+    const x = ((S.cache && S.cache.liste) || []).find(y => y.c.id === q.chantier_id);
+    if(x){ x.c.rapports = [{ statut:q.statut, resultat:q.resultat, contenu:q.contenu, maj_le:new Date().toISOString() }]; lsSet(K_CACHE, S.cache); }
+    toast(q.statut === "termine" ? "Rapport envoyé au bureau" : "Brouillon envoyé");
+    if(location.hash.startsWith("#c-") || !location.hash) rendre();
+  }
 }
 
 /* ---------- démarrage ---------- */

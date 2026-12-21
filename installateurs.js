@@ -146,8 +146,10 @@ function blocChantier(f, p){
   else if(!SB.connecte()) etat = '<p class="hint">Visible par : <b>'+esc(c.equipe.join(", "))+'</b>. Connecte-toi pour vérifier la publication et voir les photos.</p>'+boutonConnexion();
   else {
     const e = etatChantier.get(pid);
-    if(e === undefined){ etatChantier.set(pid, "…"); SB.rest("chantiers?select=maj_le&projet_id=eq." + encodeURIComponent(pid)).then(r => { etatChantier.set(pid, r[0] || null); x.rerender(); }).catch(err => { etatChantier.set(pid, "erreur"); if(err.statut === 401) x.rerender(); }); }
+    if(e === undefined){ etatChantier.set(pid, "…"); SB.rest("chantiers?select=maj_le,technique,rapports(statut,resultat,maj_le,contenu)&projet_id=eq." + encodeURIComponent(pid)).then(r => { etatChantier.set(pid, r[0] || null); x.rerender(); }).catch(err => { etatChantier.set(pid, "erreur"); if(err.statut === 401) x.rerender(); }); }
     etat = '<p class="hint">Visible par : <b>'+esc(c.equipe.join(", "))+'</b> · '+(e && e.maj_le ? 'publié dans l’espace installateurs (mis à jour le '+esc(x.frDate(e.maj_le.slice(0,10)))+' à '+esc(e.maj_le.slice(11,16))+')' : e === null ? 'publication en cours (quelques minutes après l’enregistrement)' : e === "erreur" ? 'état de publication indisponible' : 'vérification…')+'</p>';
+    const rap = e && e.maj_le ? (Array.isArray(e.rapports) ? e.rapports[0] : e.rapports) : null;
+    if(rap && self.TECH) etat += '<details class="sbi-det"><summary>Rapport de mise en service ('+(rap.statut === "termine" ? esc(self.TECH.RESULTATS[rap.resultat] || "terminé") : "en cours")+')</summary>'+self.TECH.rapportHtml(rap, c.type, "pose")+'</details>';
   }
   return '<section class="sbi-fiche"><div class="sbi-fiche-h"><h3 style="margin:0">Fiche installateur</h3>'+(x.S.canEdit?'<button class="btn ghost" data-sbi="fiche">Modifier la fiche chantier</button>':'')+'</div>'+
     '<p class="hint">Ce que voient les installateurs affectés, sur leur téléphone : jamais de prix, de devis ni d’aides.</p>'+etat+

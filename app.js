@@ -299,7 +299,8 @@ async function addEntretien(id,row){
   const nv=await updateJson("_app/dossiers.json",{},o=>{ const cur=o[id]||{}; o[id]=Object.assign({},cur,{entretiens:(cur.entretiens||[]).concat([row]),maj:stamp}); return o; },"Entretien noté : "+id);
   if(nv) S.dossiers=nv;
 }
-function parcSection(f){
+function parcSection(f){ return parcSection0(f)+(self.CRMT?self.CRMT.bloc(f):""); }
+function parcSection0(f){
   const items=parcItems(f), ent=entretiensOf(f), id=f.id;
   const lastOf=lab=>ent.find(e=>slug(e.equip||"")===slug(lab));
   let h='<section><div class="sechead"><h3 style="margin:0">Parc en place <small class="hint">géré par ROBINE ÉNERGIE</small></h3>'+(S.canEdit?'<button class="btn ghost" data-newentretien="'+esc(id)+'">+ Entretien</button>':"")+'</div>';
@@ -473,31 +474,33 @@ function isoWeek(iso){ const d=new Date(iso+"T12:00:00"); d.setDate(d.getDate()+
 function vPlan(){
   setHead("Planning"); setTab("planning");
   const m=S.iw||monday(), n=S.ispan||1, days=[]; for(let w=0;w<n;w++) for(let i=0;i<6;i++) days.push(addDays(m,w*7+i));
-  const all=planItems(), td=today(), last=addDays(m,n*7-1);
+  const all=planItems().concat(self.CRMT?self.CRMT.planItems():[]), td=today(), last=addDays(m,n*7-1);
+  /* Mises en service : une case par technicien choisi, à la date de mise en service */
+  clients().forEach(f=>projetsOf(f).forEach(p=>{ const md=p.mes_date, eq=(p.mes||[]).map(x=>String(x).toUpperCase()); if(!md||!eq.length) return; all.push({f,p:Object.assign({},p,{deb_h:"matin",fin_h:"apres-midi"}),deb:md,fin:md,eq,label:"Mise en service"}); }));
   const ord=iso=>Math.round((new Date(iso+"T12:00:00")-new Date(m+"T12:00:00"))/864e5);
   const s0n=(x,nm)=>{ const d=x.p.equipe_deb&&x.p.equipe_deb[nm]; return d&&d>x.deb?ord(d)*2:x.s0; };
   all.forEach(x=>{ x.s0=ord(x.deb)*2+(x.p.deb_h==="apres-midi"?1:0); x.s1=ord(x.fin)*2+(x.p.fin_h==="matin"?0:1); });
-  const lab=x=>x.p.legacy?(projet(x.f).intitule||projet(x.f).type||ENERGIES[x.p.energie]):projLabel(x.f,x.p);
+  const lab=x=>x.label?x.label+(x.it?"":" · "+(x.p.legacy?(projet(x.f).intitule||ENERGIES[x.p.energie]):projLabel(x.f,x.p))):x.p.legacy?(projet(x.f).intitule||projet(x.f).type||ENERGIES[x.p.energie]):projLabel(x.f,x.p);
   const slots=[]; days.forEach(d=>[0,1].forEach(h=>slots.push({d,h,v:ord(d)*2+h})));
   const tone=id=>{ let h=0; for(const c of String(id)) h=(h*31+c.charCodeAt(0))%97; return h%3; };
-  const cellHtml=x=>'<button class="pl-b '+x.p.energie+' t'+tone(x.f.id)+'" data-hash="#p-'+esc(encodeURIComponent(x.f.id))+'~'+esc(x.p.id)+'" title="'+esc(x.f.nom+" — "+lab(x))+'"><b>'+esc(x.f.nom)+'</b><span>'+esc(lab(x))+'</span><span>'+esc(villeOf(x.f))+'</span><em>'+esc(initCharge(chargeOf(x.f,x.p)))+'</em></button>';
+  const cellHtml=x=>'<button class="pl-b '+x.p.energie+' t'+tone(x.f.id)+(x.it?' tk '+esc(x.it.type):'')+'" data-hash="'+esc(x.hash||('#p-'+encodeURIComponent(x.f.id)+'~'+x.p.id))+'" title="'+esc(x.f.nom+" — "+lab(x))+'"><b>'+esc(x.f.nom)+'</b><span>'+esc(lab(x))+'</span><span>'+esc(villeOf(x.f))+'</span><em>'+esc(initCharge(chargeOf(x.f,x.p)))+'</em></button>';
   const cls=(sl,i)=>(sl.d===td?"today ":"")+(sl.h===0?"am ":"pm ")+(i>0&&sl.h===0&&(i/2)%6===0?"wk":"");
-  const rows=(team)=>team.map(nm=>{
+  const rows=(team,ro)=>team.map(nm=>{
     let tr='<tr><th class="pn">'+nm+'</th>', i=0;
     /* Un chantier court (demi-journée…) posé pendant un long chantier de la même personne passe devant : le long chantier se « découpe » autour au lieu de se superposer. */
     const at=v=>{ const c=all.filter(x=>x.eq.includes(nm)&&s0n(x,nm)<=v&&x.s1>=v); if(c.length<2) return c; const len=x=>x.s1-s0n(x,nm), m=Math.min(...c.map(len)); return c.filter(x=>len(x)===m); };
     while(i<slots.length){ const sl=slots[i], its=at(sl.v);
       if(its.length===1){ let k=1; while(i+k<slots.length){ const nx=at(slots[i+k].v); if(nx.length===1&&nx[0]===its[0]) k++; else break; }
         tr+='<td colspan="'+k+'" class="'+cls(sl,i)+'">'+cellHtml(its[0])+'</td>'; i+=k; continue; }
-      tr+='<td class="'+cls(sl,i)+(its.length>1?" conflit":"")+'">'+(its.length?its.map(cellHtml).join(""):(S.canEdit?'<button class="pl-add" data-icell="'+nm+'" data-day="'+sl.d+'" data-half="'+sl.h+'" aria-label="Affecter un chantier à '+nm+'">+</button>':""))+'</td>'; i++; }
+      tr+='<td class="'+cls(sl,i)+(its.length>1?" conflit":"")+'">'+(its.length?its.map(cellHtml).join(""):(S.canEdit&&!ro?'<button class="pl-add" data-icell="'+nm+'" data-day="'+sl.d+'" data-half="'+sl.h+'" aria-label="Affecter un chantier à '+nm+'">+</button>':""))+'</td>'; i++; }
     return tr+'</tr>'; }).join("");
   const colspan=slots.length+1;
   const head='<tr><th class="pn" rowspan="2"></th>'+days.map((d,i)=>'<th colspan="2" class="dh '+(d===td?"today ":"")+(i%6===0&&i>0?"wk":"")+'">'+esc(new Date(d+"T12:00").toLocaleDateString("fr-FR",{weekday:"long"}))+'<small>'+frShort(d)+'</small></th>').join("")+'</tr><tr>'+slots.map((sl,i)=>'<th class="hh '+cls(sl,i)+'">'+(sl.h===0?"Matin":"Après-midi")+'</th>').join("")+'</tr>';
-  const nodate=all.filter(x=>!x.eq.length && x.fin>=m && x.deb<=last);
+  const nodate=all.filter(x=>!x.it&&!x.label&&!x.eq.length && x.fin>=m && x.deb<=last);
   const sem=isoWeek(m);
   let h='<div class="plan-bar"><div class="plan-nav"><button class="btn ghost" data-iw="-7">← Précédente</button><button class="btn ghost" data-iw="0">Aujourd’hui</button><button class="btn ghost" data-iw="7">Suivante →</button>'+(self.CRMI?'<button class="btn ghost" data-hash="#installateurs">Comptes installateurs</button>':"")+'</div><div class="plan-nav"><strong>Semaine '+sem+(n>1?" et "+(sem+1):"")+' · du '+frShort(m)+' au '+frShort(addDays(m,n*7-2))+'</strong><div class="seg" style="grid-template-columns:repeat(2,auto)"><button data-ispan="1" aria-pressed="'+(n===1)+'">1 semaine</button><button data-ispan="2" aria-pressed="'+(n===2)+'">2 semaines</button></div></div></div>'+
     '<div class="legend"><span class="lg airair"></span>PAC air/air<span class="lg aireau"></span>PAC air/eau<span class="lg bois"></span>Poêle bois<span class="hint">· chaque case : client, travaux, ville, initiales du chargé d’affaires · « + » pour affecter un chantier</span></div>'+
-    '<div class="plan-wrap"><table class="plan"><thead>'+head+'</thead><tbody><tr class="band pac"><th colspan="'+colspan+'">Installateurs PAC — air/air et air/eau</th></tr>'+rows(EQUIPE_PAC)+'<tr class="band bois"><th colspan="'+colspan+'">POÊLE</th></tr>'+rows(EQUIPE_BOIS)+'</tbody></table></div>';
+    '<div class="plan-wrap"><table class="plan"><thead>'+head+'</thead><tbody><tr class="band pac"><th colspan="'+colspan+'">Installateurs PAC — air/air et air/eau</th></tr>'+rows(EQUIPE_PAC)+'<tr class="band bois"><th colspan="'+colspan+'">POÊLE</th></tr>'+rows(EQUIPE_BOIS)+'<tr class="band tech"><th colspan="'+colspan+'">TECHNICIENS — mise en service, SAV, dépannage, entretien</th></tr>'+rows(EQUIPE_MES,true)+'</tbody></table></div>';
   if(nodate.length) h+='<section><h2>Chantiers datés sans équipe <small>à affecter</small></h2><div class="chips">'+nodate.map(x=>'<button class="pl-b free '+x.p.energie+'" data-hash="#p-'+esc(encodeURIComponent(x.f.id))+'~'+esc(x.p.id)+'"><b>'+esc(x.f.nom)+'</b><span>'+esc(frShort(x.deb)+(x.fin!==x.deb?" → "+frShort(x.fin):""))+" · "+esc(ENERGIES[x.p.energie])+'</span></button>').join("")+'</div></section>';
   view.innerHTML=h;
 }
@@ -1547,7 +1550,7 @@ function vLogin(errMsg){
   vLogin();
 })();
 /* Passerelle vers installateurs.js (espace installateurs Supabase) */
-self.CRMX={S,$,view,P,esc,toast,failToast,sheet,closeSheet,rerender,setProjet,coordOf,getP,pget,projetsOf,projet,projLabel,routeIds,today,frShort,frDate,clients,D,equipeBlock,ENERGIES,EQUIPE_PAC,EQUIPE_BOIS,EQUIPE_MES,setHead,setTab,download};
+self.CRMX={S,$,view,P,esc,toast,failToast,sheet,closeSheet,rerender,setProjet,coordOf,getP,pget,projetsOf,projet,projLabel,routeIds,today,frShort,frDate,clients,D,equipeBlock,ENERGIES,EQUIPE_PAC,EQUIPE_BOIS,EQUIPE_MES,updateJson,envoyer,addEntretien,parcItems,refsOfP,requireEdit,setHead,setTab,download};
 })();
 
 document.addEventListener("change",async e=>{ const c=e.target.closest&&e.target.closest("input[data-apiece]"); if(!c||!S.ready||!S.canEdit) return; const p=S.curP; if(!p) return; const k=c.dataset.apiece, a=Object.assign({},p.aides||{}); const cur=Object.assign({},a[k]); cur.pieces=Object.assign({},cur.pieces,{[c.dataset.pn]:c.checked}); a[k]=cur;
