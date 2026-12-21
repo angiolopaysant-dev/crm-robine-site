@@ -199,7 +199,7 @@ async function relireFile(){ try{ S.file = (await idb.tout()).sort((a, b) => a.a
 let envoiEnCours = false, relance = 0;
 async function envoyerUne(p){
   const chemin = p.chantier_id + "/" + p.id + ".jpg";
-  let r = await appel(SB_URL + "/storage/v1/object/photos/" + chemin, { method:"POST", headers:{ apikey:SB_KEY, Authorization:"Bearer " + await jeton(), "Content-Type":"image/jpeg", "x-upsert":"false" }, body:p.blob }, 90000);
+  let r = await appel(SB_URL + "/storage/v1/object/photos/" + chemin, { method:"POST", headers:{ apikey:SB_KEY, Authorization:"Bearer " + await jeton(), "Content-Type":"image/jpeg", "x-upsert":"false", "cache-control":"max-age=60" }, body:p.blob }, 90000);
   if(!r.ok){ const t = await r.text(); if(!(r.status === 409 || /duplicate|already exists/i.test(t))) throw new ErreurHttp(r.status, /row-level|unauthorized|403/i.test(t) ? "refus" : "Envoi refusé (" + r.status + ")"); }
   try{
     await rest("photos", { method:"POST", prefer:"return=minimal", body:{ id:p.id, chantier_id:p.chantier_id, chemin, type:p.type, commentaire:p.commentaire, prise_le:p.prise_le, taille:p.taille, largeur:p.largeur, hauteur:p.hauteur } });

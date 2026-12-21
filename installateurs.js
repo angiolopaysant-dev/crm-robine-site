@@ -391,7 +391,7 @@ document.addEventListener("click", async e => {
       const blob = await x.getBlob(d.fichier, mime); if(!blob) throw new Error("Fichier pas encore disponible (publication en cours) : réessaie dans une minute.");
       if(blob.size > 15 * 1048576) throw new Error("Fichier trop lourd (15 Mo maximum).");
       const id = crypto.randomUUID(), chemin = b.dataset.ch + "/" + id + "." + (ext === "jpeg" ? "jpg" : ext);
-      const r = await fetch(SB_URL + "/storage/v1/object/documents/" + chemin, { method:"POST", headers:{ apikey:SB_KEY, Authorization:"Bearer " + await SB.jeton(), "Content-Type":mime, "x-upsert":"false" }, body:blob });
+      const r = await fetch(SB_URL + "/storage/v1/object/documents/" + chemin, { method:"POST", headers:{ apikey:SB_KEY, Authorization:"Bearer " + await SB.jeton(), "Content-Type":mime, "x-upsert":"false", "cache-control":"max-age=60" }, body:blob });
       if(!r.ok) throw new Error("Envoi refusé (" + r.status + ")");
       await SB.rest("chantier_documents", { method:"POST", prefer:"return=minimal", body:{ id, chantier_id:b.dataset.ch, type, titre:String(d.titre || d.nom).slice(0, 200), chemin, mime, taille:blob.size, source:d.id } });
       etatChantier.delete(b.dataset.pid); x.toast(TYPES_DOC[type] + " donnée à l’équipe : sur leur téléphone dans les 2 minutes"); x.rerender();
