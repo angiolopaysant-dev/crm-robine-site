@@ -450,3 +450,29 @@ html[data-proj="bois"] .btn:not(.ghost),html[data-proj="bois"] button.primary{ba
 .cmdrow{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:end}
 .cmddate{font-size:.82rem;color:var(--muted);display:flex;flex-direction:column;gap:3px}
 .cmddate input{padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-size:.95rem}
+/* ---------- Espace installateurs (installateurs.js) ---------- */
+.warn{background:#fff4e5;color:#8a4b00;border:1px solid #f0b46a;border-radius:var(--r);padding:9px 12px;margin:0 0 10px;font-weight:600}
+.sbi-fiche{margin-top:18px;border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:8px}
+.sbi-fiche-h{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.sbi-det summary{cursor:pointer;font-weight:600;color:var(--muted);margin:4px 0 8px}
+.sbi-apercu{max-width:380px;background:#FBF1E9;color:#212121;border-radius:14px;overflow:hidden;border:1px solid #e6d3c2;font-size:.95rem}
+.sbi-bandeau{background:#212121;color:#fff;font-weight:800;letter-spacing:.08em;padding:8px 12px;font-size:.8rem}
+.sbi-ap-h{display:flex;align-items:center;gap:8px;padding:10px 12px 0}
+.sbi-pastille{width:12px;height:12px;border-radius:50%;background:#EB620B}.sbi-pastille.airair{background:#2a7fb8}.sbi-pastille.bois{background:#A27554}
+.sbi-date{margin:4px 12px 8px;font-weight:700;color:#EB620B}
+.sbi-ligne{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#fff;margin:0 10px 8px;border-radius:10px;padding:8px 10px}
+.sbi-ligne div{display:flex;flex-direction:column}.sbi-ligne small,.sbi-bloc small,.sbi-mdp small{color:#7a6a5d;font-size:.75rem;text-transform:uppercase;letter-spacing:.04em}
+.sbi-btn{background:#EB620B;color:#fff;font-weight:700;border-radius:10px;padding:10px 12px;white-space:nowrap}.sbi-btn.off{background:#ccc}
+.sbi-bloc{background:#fff;margin:0 10px 8px;border-radius:10px;padding:8px 10px}.sbi-bloc p{margin:2px 0 0;white-space:pre-wrap}.sbi-bloc ul{margin:4px 0 0;padding-left:18px}
+.sbi-bloc .ref{color:#7a6a5d;font-size:.85em}
+.sbi-photo-btn{background:#212121;color:#fff;text-align:center;font-weight:800;margin:4px 10px 12px;border-radius:12px;padding:14px}
+.sbi-mat{display:grid;grid-template-columns:70px 1fr 110px 36px;gap:6px;margin-bottom:6px}
+.sbi-mat input{padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);min-width:0}
+.photos .sbi-ph{aspect-ratio:auto;display:flex;flex-direction:column}
+.photos .sbi-ph a{display:block;aspect-ratio:1}
+.photos .sbi-ph figcaption{position:static;display:block;background:var(--surface);color:var(--ink,inherit);font-size:.8rem;padding:6px;text-align:left}
+.photos .sbi-ph figcaption button{background:var(--sunk);margin-top:4px}
+.sbi-t{border-radius:6px;padding:1px 6px;background:#eee}.sbi-t.anomalie{background:#fde0dc;color:#a3271b}.sbi-t.apres{background:#dff3e4;color:#1d6b33}
+.sbi-journal{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:4px;font-size:.9rem}
+.sbi-mdp{display:flex;flex-direction:column;background:var(--sunk);border-radius:10px;padding:10px 12px;margin:0 0 8px}.sbi-mdp b{font-size:1.4rem;font-family:ui-monospace,monospace;user-select:all}
+.user.off{opacity:.55}

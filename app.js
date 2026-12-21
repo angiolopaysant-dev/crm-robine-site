@@ -16,7 +16,7 @@ const ENERGIES = {airair:"PAC air/air",aireau:"PAC air/eau",bois:"Poêle bois"};
 const E_ORDER = ["airair","aireau","bois"];
 const CHARGES_PAC = ["Nicolas Douville","Jeremy Lecanu","Angiolo Paysant"], CHARGE_BOIS = "Florian Delasalle";
 const INIT_CH = {ND:"Nicolas Douville",JL:"Jeremy Lecanu",AP:"Angiolo Paysant",FD:"Florian Delasalle"};
-const EQUIPE_PAC = ["JIMMY","JEROME","VINCENT","MOHAMED","DAMIEN","ANTHONY"], EQUIPE_BOIS = ["SAMUEL","MICKAEL","PATRICK","BERTRAND","ROMUALD"];
+const EQUIPE_PAC = ["JIMMY","JEROME","VINCENT","MOHAMED","DAMIEN","ANTHONY","CHAHID","RUBEN"], EQUIPE_BOIS = ["SAMUEL","MICKAEL","PATRICK","BERTRAND","ROMUALD"];
 const normCharge = n => { n=String(n||"").trim(); if(/^florian/i.test(n)) return CHARGE_BOIS; if(/^angiolo/i.test(n)) return "Angiolo Paysant"; if(/^nicolas/i.test(n)) return "Nicolas Douville"; if(/^j[eé]r[eé]my/i.test(n)) return "Jeremy Lecanu"; return n; };
 const LEGACY_KEYS = new Set(["etape","date_creation","date_signature","chantier_debut","chantier_fin","intitule","type_projet","ref_pac"]);
 const APPAREILS = ["","Poêle à bûches","Poêle à granulés","Insert","Foyer fermé","Poêle de masse","Cuisinière bois","Chaudière bois / granulés","Autre"];
@@ -495,7 +495,7 @@ function vPlan(){
   const head='<tr><th class="pn" rowspan="2"></th>'+days.map((d,i)=>'<th colspan="2" class="dh '+(d===td?"today ":"")+(i%6===0&&i>0?"wk":"")+'">'+esc(new Date(d+"T12:00").toLocaleDateString("fr-FR",{weekday:"long"}))+'<small>'+frShort(d)+'</small></th>').join("")+'</tr><tr>'+slots.map((sl,i)=>'<th class="hh '+cls(sl,i)+'">'+(sl.h===0?"Matin":"Après-midi")+'</th>').join("")+'</tr>';
   const nodate=all.filter(x=>!x.eq.length && x.fin>=m && x.deb<=last);
   const sem=isoWeek(m);
-  let h='<div class="plan-bar"><div class="plan-nav"><button class="btn ghost" data-iw="-7">← Précédente</button><button class="btn ghost" data-iw="0">Aujourd’hui</button><button class="btn ghost" data-iw="7">Suivante →</button></div><div class="plan-nav"><strong>Semaine '+sem+(n>1?" et "+(sem+1):"")+' · du '+frShort(m)+' au '+frShort(addDays(m,n*7-2))+'</strong><div class="seg" style="grid-template-columns:repeat(2,auto)"><button data-ispan="1" aria-pressed="'+(n===1)+'">1 semaine</button><button data-ispan="2" aria-pressed="'+(n===2)+'">2 semaines</button></div></div></div>'+
+  let h='<div class="plan-bar"><div class="plan-nav"><button class="btn ghost" data-iw="-7">← Précédente</button><button class="btn ghost" data-iw="0">Aujourd’hui</button><button class="btn ghost" data-iw="7">Suivante →</button>'+(self.CRMI?'<button class="btn ghost" data-hash="#installateurs">Comptes installateurs</button>':"")+'</div><div class="plan-nav"><strong>Semaine '+sem+(n>1?" et "+(sem+1):"")+' · du '+frShort(m)+' au '+frShort(addDays(m,n*7-2))+'</strong><div class="seg" style="grid-template-columns:repeat(2,auto)"><button data-ispan="1" aria-pressed="'+(n===1)+'">1 semaine</button><button data-ispan="2" aria-pressed="'+(n===2)+'">2 semaines</button></div></div></div>'+
     '<div class="legend"><span class="lg airair"></span>PAC air/air<span class="lg aireau"></span>PAC air/eau<span class="lg bois"></span>Poêle bois<span class="hint">· chaque case : client, travaux, ville, initiales du chargé d’affaires · « + » pour affecter un chantier</span></div>'+
     '<div class="plan-wrap"><table class="plan"><thead>'+head+'</thead><tbody><tr class="band pac"><th colspan="'+colspan+'">Installateurs PAC — air/air et air/eau</th></tr>'+rows(EQUIPE_PAC)+'<tr class="band bois"><th colspan="'+colspan+'">POÊLE</th></tr>'+rows(EQUIPE_BOIS)+'</tbody></table></div>';
   if(nodate.length) h+='<section><h2>Chantiers datés sans équipe <small>à affecter</small></h2><div class="chips">'+nodate.map(x=>'<button class="pl-b free '+x.p.energie+'" data-hash="#p-'+esc(encodeURIComponent(x.f.id))+'~'+esc(x.p.id)+'"><b>'+esc(x.f.nom)+'</b><span>'+esc(frShort(x.deb)+(x.fin!==x.deb?" → "+frShort(x.fin):""))+" · "+esc(ENERGIES[x.p.energie])+'</span></button>').join("")+'</div></section>';
@@ -923,7 +923,8 @@ function paneDevis(f){
   h+=refs.length?'<ul class="list">'+refs.map(r=>'<li class="box equip"><span class="equip-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="14" cy="12" r="4"/></svg></span><div><b>'+esc(r)+'</b><span>'+esc(pj.type||"")+'</span></div></li>').join("")+'</ul>':'<p class="empty">Les références apparaîtront ici dès qu’un devis est ajouté.</p>';
   return h+'</section></div>';
 }
-function paneChantier(f){
+function paneChantier(f){ return paneChantier0(f)+(self.CRMI?self.CRMI.blocChantier(f,S.curP):""); }
+function paneChantier0(f){
   if(isBoisP()){ const id=f.id, list=docsOf(id,"chantier"); return '<div class="cols" style="margin-top:14px"><section style="display:flex;flex-direction:column;gap:10px"><h3 style="margin:0">Dossier chantier</h3><p class="hint">Plan d’implantation, schéma du conduit / tubage, fiche de pose, certificat de ramonage et PV de réception du poêle.</p>'+(list.length?'<ul class="list">'+list.map(docRow).join("")+'</ul>':'<p class="empty">Pas encore de document de chantier.</p>')+'</section><section style="display:flex;flex-direction:column;gap:10px"><h3 style="margin:0">Ajouter un document de chantier</h3>'+dropZone(id,"chantier","Plan d’implantation, fiche de pose, PV de réception…")+'</section></div>'; }
   const id=f.id, list=docsOf(id,"chantier"), dv=docsOf(id,"devis"), pj=projet(f), asked=S.envois.some(e=>e.type==="dossier-chantier"&&e.statut!=="rangé"&&slug(e.client)===slug(f.nom));
   let h='<div class="cols" style="margin-top:14px"><section style="display:flex;flex-direction:column;gap:10px"><h3 style="margin:0">Dossier chantier</h3><p class="hint">Fiche de préparation à cocher, alimentations électriques constructeur (câbles, disjoncteurs) et schéma de principe, établis à partir du devis.</p>';
@@ -938,7 +939,8 @@ function paneAdmin(f){
   const g=(cat,t,l)=>'<section style="display:flex;flex-direction:column;gap:10px"><h3 style="margin:0">'+t+'</h3>'+dropZone(id,cat,l)+(docsOf(id,cat).length?'<ul class="list">'+docsOf(id,cat).map(docRow).join("")+'</ul>':'<p class="empty">Aucun document.</p>')+'</section>';
   return '<div class="cols" style="margin-top:14px">'+g("admin","Administratif","Devis signé, attestation TVA, facture, aides (MaPrimeRénov’, CEE), PV de réception…")+g("technique","Technique","Notices constructeur, fiches techniques, certificats, attestation de mise en service…")+'</div>';
 }
-function panePhotos(f){
+function panePhotos(f){ return panePhotos0(f)+(self.CRMI?self.CRMI.blocPhotos(f,S.curP):""); }
+function panePhotos0(f){
   const id=f.id, ph=docsOf(id,"photo"), cover=D(id).photo;
   return '<div style="display:flex;flex-direction:column;gap:12px;margin-top:14px">'+dropZone(id,"photo","Photos de visite, de chantier, de la plaque signalétique…","image/*,video/*")+
     (ph.length?'<div class="photos">'+ph.map(d=>/^video/.test(docMime(d))?'<figure><video'+blobAttr(d.fichier)+' controls playsinline style="width:100%;height:100%;object-fit:cover"></video>'+(S.canEdit?'<figcaption><button data-deldoc="'+esc(d.id)+'">Retirer</button></figcaption>':"")+'</figure>':
@@ -1345,7 +1347,7 @@ function route(force){
   if(!force && h===lastRoute) return; const changed=h!==lastRoute;
   if((h.startsWith("c-")||h.startsWith("p-")) && S.dtabFor!==h){ S.dtab="client"; S.dtabFor=h; }
   lastRoute=h; closeCtx(); S.pid=null; S.curP=null; delete document.documentElement.dataset.proj; { const tc=document.querySelector('meta[name="theme-color"]'); if(tc) tc.setAttribute("content","#16384d"); }
-  if(h.startsWith("c-")) vDossier(decodeURIComponent(h.slice(2))); else if(h.startsWith("p-")){ const [i,pp]=h.slice(2).split("~"); vProjet(decodeURIComponent(i),pp); } else if(h==="accueil"||h==="planning") vPlan(); else if(h==="echeances") vEcheances(); else if(h==="ajouter") vAjouter(); else if(h==="envois") vEnvois(); else if(h==="admin") vAdmin(); else if(h==="fournisseurs") vFournisseurs(); else if(h==="signe") vSigne(); else if(h==="agenda") vPlanning(); else vClients();
+  if(h.startsWith("c-")) vDossier(decodeURIComponent(h.slice(2))); else if(h.startsWith("p-")){ const [i,pp]=h.slice(2).split("~"); vProjet(decodeURIComponent(i),pp); } else if(h==="accueil"||h==="planning") vPlan(); else if(h==="echeances") vEcheances(); else if(h==="ajouter") vAjouter(); else if(h==="envois") vEnvois(); else if(h==="admin") vAdmin(); else if(h==="installateurs"&&self.CRMI) self.CRMI.vue(view); else if(h==="fournisseurs") vFournisseurs(); else if(h==="signe") vSigne(); else if(h==="agenda") vPlanning(); else vClients();
   if(changed) window.scrollTo(0,0);
 }
 let rr=0; function rerender(){ cancelAnimationFrame(rr); rr=requestAnimationFrame(()=>{ if(!S.ready) return; if(lastRoute==="ajouter"&&$("form")) return; if(lastRoute==="admin") return; if(lastRoute==="fournisseurs"&&document.activeElement&&document.activeElement.id==="fq") return; if($("sheetbg")){ pendingRerender=true; return; } const ae=document.activeElement; if(ae&&ae.id==="q") { drawGrid(); return; } if(ae&&ae.matches&&ae.matches("input[type=date]")) return; const y=window.scrollY; const keep=lastRoute; lastRoute=""; route(true); if(lastRoute===keep) window.scrollTo(0,y); }); }
@@ -1538,6 +1540,8 @@ function vLogin(errMsg){
   }catch(e){ S.key=null; S.me=null; return vLogin(e.message); }
   vLogin();
 })();
+/* Passerelle vers installateurs.js (espace installateurs Supabase) */
+self.CRMX={S,$,view,P,esc,toast,failToast,sheet,closeSheet,rerender,setProjet,coordOf,getP,pget,projetsOf,projet,projLabel,routeIds,today,frShort,frDate,clients,D,equipeBlock,ENERGIES,EQUIPE_PAC,EQUIPE_BOIS,setHead,setTab,download};
 })();
 
 document.addEventListener("change",async e=>{ const c=e.target.closest&&e.target.closest("input[data-apiece]"); if(!c||!S.ready||!S.canEdit) return; const p=S.curP; if(!p) return; const k=c.dataset.apiece, a=Object.assign({},p.aides||{}); const cur=Object.assign({},a[k]); cur.pieces=Object.assign({},cur.pieces,{[c.dataset.pn]:c.checked}); a[k]=cur;
