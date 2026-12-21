@@ -16,7 +16,7 @@ const ENERGIES = {airair:"PAC air/air",aireau:"PAC air/eau",bois:"Poêle bois"};
 const E_ORDER = ["airair","aireau","bois"];
 const CHARGES_PAC = ["Nicolas Douville","Jeremy Lecanu","Angiolo Paysant"], CHARGE_BOIS = "Florian Delasalle";
 const INIT_CH = {ND:"Nicolas Douville",JL:"Jeremy Lecanu",AP:"Angiolo Paysant",FD:"Florian Delasalle"};
-const EQUIPE_PAC = ["JIMMY","JEROME","VINCENT","MOHAMED","DAMIEN","ANTHONY","CHAHID","RUBEN"], EQUIPE_BOIS = ["SAMUEL","MICKAEL","PATRICK","BERTRAND","ROMUALD"];
+const EQUIPE_PAC = ["JIMMY","JEROME","VINCENT","MOHAMED","DAMIEN","ANTHONY","CHAHID","RUBEN"], EQUIPE_BOIS = ["SAMUEL","MICKAEL","PATRICK","BERTRAND","ROMUALD"], EQUIPE_MES = ["CARLOS","MIRLAN","PIERRE"]; // MES : techniciens de mise en service
 const normCharge = n => { n=String(n||"").trim(); if(/^florian/i.test(n)) return CHARGE_BOIS; if(/^angiolo/i.test(n)) return "Angiolo Paysant"; if(/^nicolas/i.test(n)) return "Nicolas Douville"; if(/^j[eé]r[eé]my/i.test(n)) return "Jeremy Lecanu"; return n; };
 const LEGACY_KEYS = new Set(["etape","date_creation","date_signature","chantier_debut","chantier_fin","intitule","type_projet","ref_pac"]);
 const APPAREILS = ["","Poêle à bûches","Poêle à granulés","Insert","Foyer fermé","Poêle de masse","Cuisinière bois","Chaudière bois / granulés","Autre"];
@@ -682,7 +682,10 @@ function vProjet(id,pid){
 }
 function equipeBlock(p){
   const team=p.energie==="bois"?EQUIPE_BOIS:EQUIPE_PAC, eq=(p.equipe||[]).map(x=>String(x).toUpperCase());
-  return '<div class="equipe"><span class="eq-l">Équipe de pose</span>'+team.map(n=>'<button class="eqb '+p.energie+'" data-inst="'+n+'" aria-pressed="'+eq.includes(n)+'"'+(S.canEdit?"":" disabled")+'>'+n+'</button>').join("")+'</div>';
+  const equipe='<div class="equipe"><span class="eq-l">Équipe de pose</span>'+team.map(n=>'<button class="eqb '+p.energie+'" data-inst="'+n+'" aria-pressed="'+eq.includes(n)+'"'+(S.canEdit?"":" disabled")+'>'+n+'</button>').join("")+'</div>'
+  const mes=(p.mes||[]).map(x=>String(x).toUpperCase());
+  return equipe+(p.energie==="bois"?"":'<div class="equipe"><span class="eq-l">Mise en service</span>'+EQUIPE_MES.map(n=>'<button class="eqb '+p.energie+'" data-mes="'+n+'" aria-pressed="'+mes.includes(n)+'"'+(S.canEdit?"":" disabled")+'>'+n+'</button>').join("")+
+    '<label class="eq-date">le <input type="date" data-mesdate value="'+esc(p.mes_date||"")+'"'+(S.canEdit?"":" disabled")+'></label></div>');
 }
 const THEME_C={airair:"#16384d",aireau:"#212121",bois:"#3a1208"};
 function projetInfo(f,p){
@@ -1370,6 +1373,8 @@ document.addEventListener("click",async e=>{
   if(t.dataset.owners){ openOwners(t.dataset.owners); return; }
   if(t.dataset.inst&&S.curP){ const id=routeIds().id, cur=(S.curP.equipe||[]).map(x=>String(x).toUpperCase()), k=t.dataset.inst; const nv=cur.includes(k)?cur.filter(x=>x!==k):cur.concat([k]); t.setAttribute("aria-pressed",!cur.includes(k));
     try{ await setProjet(id,S.curP.id,{equipe:nv}); toast("Équipe de pose enregistrée"); rerender(); }catch(err){ failToast(err); rerender(); } return; }
+  if(t.dataset.mes&&S.curP){ const id=routeIds().id, cur=(S.curP.mes||[]).map(x=>String(x).toUpperCase()), k=t.dataset.mes; const nv=cur.includes(k)?cur.filter(x=>x!==k):cur.concat([k]); t.setAttribute("aria-pressed",!cur.includes(k));
+    try{ await setProjet(id,S.curP.id,{mes:nv}); toast("Mise en service enregistrée"); rerender(); }catch(err){ failToast(err); rerender(); } return; }
   if(t.dataset.newentretien){ openNewEntretien(t.dataset.newentretien); return; }
   if(t.dataset.open){ closeSheet(); location.hash="#c-"+t.dataset.open; return; }
   if(t.dataset.filt){ S.filt=t.dataset.filt; document.querySelectorAll("[data-filt]").forEach(b=>b.setAttribute("aria-pressed",b===t)); drawGrid(); return; }
@@ -1416,6 +1421,7 @@ document.addEventListener("change",async e=>{
     try{ await patchCur(id,{[k]:el.value}); toast("Date enregistrée");
       if(f && el.value && /chantier/.test(k)) await envoyer({client:f.nom,fiche:f.chemin,type:"historique",texte:"- "+today()+" — "+(S.curP&&!S.curP.legacy?"["+ENERGIES[S.curP.energie]+"] ":"")+(k==="chantier_debut"?"Début de chantier prévu le ":"Fin de chantier prévue le ")+el.value});
       rerender(); }catch(err){ failToast(err); } return; }
+  if(el.dataset.mesdate!==undefined&&S.curP){ const id=routeIds().id; try{ await setProjet(id,S.curP.id,{mes_date:el.value}); toast(el.value?"Date de mise en service enregistrée":"Date de mise en service retirée"); rerender(); }catch(err){ failToast(err); } return; }
   if(el.dataset.cmddate&&S.curP){ const id=routeIds().id, f=S.fiches.find(x=>x.id===id), v=el.value; try{ await setProjet(id,S.curP.id,{materiel_commande:!!v||!!S.curP.materiel_commande,materiel_commande_le:v}); toast(v?"Date de commande enregistrée":"Date retirée");
       if(v&&f) await envoyer({client:f.nom,fiche:f.chemin,type:"historique",texte:"- "+today()+" — "+(S.curP.legacy?"":"["+ENERGIES[S.curP.energie]+"] ")+"Matériel commandé le "+v}); rerender(); }catch(err){ failToast(err); } return; }
   if(el.dataset.cmd&&S.curP){ const id=routeIds().id, f=S.fiches.find(x=>x.id===id), on=el.checked; try{ await setProjet(id,S.curP.id,{materiel_commande:on,materiel_commande_le:on?today():""}); toast(on?"Matériel marqué commandé":"Matériel marqué non commandé");
@@ -1541,7 +1547,7 @@ function vLogin(errMsg){
   vLogin();
 })();
 /* Passerelle vers installateurs.js (espace installateurs Supabase) */
-self.CRMX={S,$,view,P,esc,toast,failToast,sheet,closeSheet,rerender,setProjet,coordOf,getP,pget,projetsOf,projet,projLabel,routeIds,today,frShort,frDate,clients,D,equipeBlock,ENERGIES,EQUIPE_PAC,EQUIPE_BOIS,setHead,setTab,download};
+self.CRMX={S,$,view,P,esc,toast,failToast,sheet,closeSheet,rerender,setProjet,coordOf,getP,pget,projetsOf,projet,projLabel,routeIds,today,frShort,frDate,clients,D,equipeBlock,ENERGIES,EQUIPE_PAC,EQUIPE_BOIS,EQUIPE_MES,setHead,setTab,download};
 })();
 
 document.addEventListener("change",async e=>{ const c=e.target.closest&&e.target.closest("input[data-apiece]"); if(!c||!S.ready||!S.canEdit) return; const p=S.curP; if(!p) return; const k=c.dataset.apiece, a=Object.assign({},p.aides||{}); const cur=Object.assign({},a[k]); cur.pieces=Object.assign({},cur.pieces,{[c.dataset.pn]:c.checked}); a[k]=cur;

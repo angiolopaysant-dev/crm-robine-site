@@ -95,13 +95,15 @@ function chantierPour(f, p){
   const x = X(), d = x.D(f.id), fm = x.P(f).fm || {};
   const raw = (d.projets || []).find(q => q.id === p.id) || p;   // projet tel qu'écrit dans dossiers.json
   const c = raw.chantier || {};
-  const equipe = (raw.equipe || []).map(e => String(e).trim().toUpperCase()).filter(Boolean);
+  const pose = (raw.equipe || []).map(e => String(e).trim().toUpperCase()).filter(Boolean);
+  const mes = (raw.mes || []).map(e => String(e).trim().toUpperCase()).filter(Boolean), mesDate = jour(raw.mes_date);
+  const equipe = [...new Set([...pose, ...mes])];
   const debut = jour(raw.legacy ? d.chantier_debut : raw.chantier_debut) || jour(c.date_debut);
   const fin = jour(raw.legacy ? d.chantier_fin : raw.chantier_fin) || jour(c.date_fin) || debut;
   const limite = new Date(Date.now() - FENETRE_JOURS * 864e5).toISOString().slice(0, 10);
   const adr = decouperAdresse(c.adresse ?? d.adresse ?? fm.adresse); if(!adr.ville && fm.ville) adr.ville = fm.ville;
   return {
-    publie: !!(equipe.length || raw.chantier), dansFenetre: !fin || fin >= limite, equipe,
+    publie: !!(equipe.length || raw.chantier), dansFenetre: !fin || fin >= limite || (mes.length > 0 && !!mesDate && mesDate >= limite), equipe, mes, mesDate,
     type: ["airair","aireau","bois"].includes(raw.energie) ? raw.energie : "aireau",
     titre: String(raw.titre || (raw.legacy ? d.intitule : "") || "").slice(0, 200),
     client_nom: String(d.contact || fm.contact || fm.nom || f.nom),
@@ -222,13 +224,13 @@ async function vue(view){
   const auj = x.today(), aVenir = id => aff.filter(a => a.installateur_id === id && a.chantiers && (a.chantiers.date_fin || a.chantiers.date_debut || "9999") >= auj).length;
   const nomDe = id => (comptes.find(c => c.id === id) || {}).nom || "";
   const carte = c => '<li class="user'+(c.actif?'':' off')+'"><span class="av">'+esc((c.nom||"?").split(/\s+/).map(w=>w[0]).join("").slice(0,2).toUpperCase())+'</span><div class="user-b"><b>'+esc(c.nom)+'</b><span>'+esc(c.identifiant)+(c.code_equipe?' · équipe '+esc(c.code_equipe):'')+(c.telephone?' · '+esc(c.telephone):'')+(c.role==="installateur"?' · '+aVenir(c.id)+' chantier(s) à venir ou en cours':'')+'</span></div>'+
-    '<span class="role '+(c.actif?(c.role==="staff"?"admin":"edition"):"lecture")+'">'+(c.actif?(c.role==="staff"?"Personnel":"Installateur"):"Désactivé")+'</span><button class="btn ghost" data-sbi-c="'+esc(c.id)+'">Gérer</button></li>';
+    '<span class="role '+(c.actif?(c.role==="staff"?"admin":"edition"):"lecture")+'">'+(c.actif?(c.role==="staff"?"Personnel":c.equipe==="mes"?"Mise en service":"Installateur"):"Désactivé")+'</span><button class="btn ghost" data-sbi-c="'+esc(c.id)+'">Gérer</button></li>';
   const inst = comptes.filter(c => c.role === "installateur"), staff = comptes.filter(c => c.role === "staff");
   const ACT = { creation_compte:"a créé le compte", modification_compte:"a modifié le compte", desactivation_compte:"a désactivé le compte", reactivation_compte:"a réactivé le compte", reinitialisation_mot_de_passe:"a réinitialisé le mot de passe de", insert:"affectation ajoutée", delete:"affectation retirée", update:"affectation modifiée" };
   const ligneJ = j => { const d = j.details || {}; const cible = d.identifiant || nomDe(d.installateur_id) || ""; return '<li><small>'+esc(x.frDate(j.quand.slice(0,10)))+' '+esc(j.quand.slice(11,16))+'</small> '+esc(j.acteur_nom||"")+' '+esc(ACT[j.action]||j.action)+' '+esc(cible)+'</li>'; };
   view.innerHTML =
     '<section><div class="sbi-fiche-h"><h2>Installateurs <small>'+inst.length+'</small></h2><button class="primary" data-sbi="nouveau">+ Nouveau compte</button></div>'+
-    '<p class="hint">Chaque installateur ne voit que les chantiers où son prénom est dans l’équipe de pose (planning ou onglet Dossier chantier), sans prix ni devis. Application : <a href="'+APP_INSTALLATEUR+'" target="_blank" rel="noopener">'+APP_INSTALLATEUR.replace("https://","")+'</a></p>'+
+    '<p class="hint">Chaque installateur ne voit que les chantiers où son prénom est dans l’équipe de pose (ou de mise en service), sans prix ni devis. Application : <a href="'+APP_INSTALLATEUR+'" target="_blank" rel="noopener">'+APP_INSTALLATEUR.replace("https://","")+'</a></p>'+
     '<ul class="list" style="margin-top:10px">'+inst.map(carte).join("")+'</ul></section>'+
     '<section><h2>Personnel <small>'+staff.length+'</small></h2><ul class="list">'+staff.map(carte).join("")+'</ul></section>'+
     '<section class="box"><h3>Journal des comptes</h3><ul class="sbi-journal">'+(journal.length?journal.map(ligneJ).join(""):'<li>Rien pour l’instant.</li>')+'</ul></section>'+
@@ -241,7 +243,7 @@ function feuilleCompte(c){
     '<label class="f">Nom affiché<input id="sbc-nom" value="'+esc(c.nom||"")+'"></label>'+
     '<label class="f">Téléphone<input id="sbc-tel" inputmode="tel" value="'+esc(c.telephone||"")+'"></label>'+
     '<div class="row2"><label class="f">Code équipe <small>(prénom du planning)</small><input id="sbc-code" value="'+esc(c.code_equipe||"")+'" style="text-transform:uppercase"></label>'+
-    '<label class="f">Équipe<select id="sbc-eq"><option value="pac"'+(c.equipe==="pac"?" selected":"")+'>PAC</option><option value="bois"'+(c.equipe==="bois"?" selected":"")+'>Poêle bois</option><option value=""'+(!c.equipe?" selected":"")+'>—</option></select></label></div>'+
+    '<label class="f">Équipe<select id="sbc-eq"><option value="pac"'+(c.equipe==="pac"?" selected":"")+'>PAC</option><option value="bois"'+(c.equipe==="bois"?" selected":"")+'>Poêle bois</option><option value="mes"'+(c.equipe==="mes"?" selected":"")+'>Mise en service</option><option value=""'+(!c.equipe?" selected":"")+'>—</option></select></label></div>'+
     '<label class="f">Rôle<select id="sbc-role"><option value="installateur"'+(c.role!=="staff"?" selected":"")+'>Installateur (ses chantiers uniquement)</option><option value="staff"'+(c.role==="staff"?" selected":"")+'>Personnel (accès complet, gestion des comptes)</option></select></label>'+
     '<p class="err" id="sbc-e" hidden></p><button class="primary" id="sbc-ok">'+(nouveau?'Créer le compte':'Enregistrer')+'</button>'+
     (nouveau?'':'<button class="btn" id="sbc-mdp">Donner un nouveau mot de passe</button><button class="btn ghost" id="sbc-act">'+(c.actif?'Désactiver le compte':'Réactiver le compte')+'</button>')+
@@ -250,7 +252,7 @@ function feuilleCompte(c){
   const lire = () => ({ nom: sh.querySelector("#sbc-nom").value.trim(), telephone: sh.querySelector("#sbc-tel").value.trim(), code_equipe: sh.querySelector("#sbc-code").value.trim().toUpperCase(), equipe: sh.querySelector("#sbc-eq").value, role: sh.querySelector("#sbc-role").value });
   sh.querySelector("#sbc-ok").addEventListener("click", async ev => {
     const v = lire(); if(!v.nom){ err("Le nom est obligatoire."); return; }
-    if(v.code_equipe && !X().EQUIPE_PAC.concat(X().EQUIPE_BOIS).includes(v.code_equipe) && !confirm("Le code « "+v.code_equipe+" » n’est pas encore dans le planning du CRM. Continuer ?")) return;
+    if(v.code_equipe && !X().EQUIPE_PAC.concat(X().EQUIPE_BOIS, X().EQUIPE_MES || []).includes(v.code_equipe) && !confirm("Le code « "+v.code_equipe+" » n’est pas encore dans le planning du CRM. Continuer ?")) return;
     ev.target.disabled = true; err("");
     try{
       if(nouveau){ const r = await SB.comptes(Object.assign({ action:"creer", identifiant: sh.querySelector("#sbc-id").value }, v)); x.closeSheet(); montrerMotDePasse(r.compte, r.mot_de_passe); }
