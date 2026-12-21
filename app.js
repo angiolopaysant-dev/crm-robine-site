@@ -16,7 +16,7 @@ const ENERGIES = {airair:"PAC air/air",aireau:"PAC air/eau",bois:"Poêle bois"};
 const E_ORDER = ["airair","aireau","bois"];
 const CHARGES_PAC = ["Nicolas Douville","Jeremy Lecanu","Angiolo Paysant"], CHARGE_BOIS = "Florian Delasalle";
 const INIT_CH = {ND:"Nicolas Douville",JL:"Jeremy Lecanu",AP:"Angiolo Paysant",FD:"Florian Delasalle"};
-const EQUIPE_PAC = ["JIMMY","JEROME","VINCENT","MOHAMED","DAMIEN","ANTHONY","CHAHID","RUBEN"], EQUIPE_BOIS = ["SAMUEL","MICKAEL","PATRICK","BERTRAND","ROMUALD"], EQUIPE_MES = ["CARLOS","MIRLAN","PIERRE"]; // MES : techniciens de mise en service
+const EQUIPE_PAC = ["JIMMY","JEROME","VINCENT","MOHAMED","DAMIEN","ANTHONY","CHAHID","RUBEN"], EQUIPE_BOIS = ["SAMUEL","MICKAEL","PATRICK","BERTRAND","ROMUALD"], EQUIPE_MES = ["CARLOS","MIRLAN","PIERRE"]; // MES : techniciens (mise en service, SAV, dépannage, entretien)
 const normCharge = n => { n=String(n||"").trim(); if(/^florian/i.test(n)) return CHARGE_BOIS; if(/^angiolo/i.test(n)) return "Angiolo Paysant"; if(/^nicolas/i.test(n)) return "Nicolas Douville"; if(/^j[eé]r[eé]my/i.test(n)) return "Jeremy Lecanu"; return n; };
 const LEGACY_KEYS = new Set(["etape","date_creation","date_signature","chantier_debut","chantier_fin","intitule","type_projet","ref_pac"]);
 const APPAREILS = ["","Poêle à bûches","Poêle à granulés","Insert","Foyer fermé","Poêle de masse","Cuisinière bois","Chaudière bois / granulés","Autre"];
@@ -684,7 +684,7 @@ function equipeBlock(p){
   const team=p.energie==="bois"?EQUIPE_BOIS:EQUIPE_PAC, eq=(p.equipe||[]).map(x=>String(x).toUpperCase());
   const equipe='<div class="equipe"><span class="eq-l">Équipe de pose</span>'+team.map(n=>'<button class="eqb '+p.energie+'" data-inst="'+n+'" aria-pressed="'+eq.includes(n)+'"'+(S.canEdit?"":" disabled")+'>'+n+'</button>').join("")+'</div>'
   const mes=(p.mes||[]).map(x=>String(x).toUpperCase());
-  return equipe+(p.energie==="bois"?"":'<div class="equipe"><span class="eq-l">Mise en service</span>'+EQUIPE_MES.map(n=>'<button class="eqb '+p.energie+'" data-mes="'+n+'" aria-pressed="'+mes.includes(n)+'"'+(S.canEdit?"":" disabled")+'>'+n+'</button>').join("")+
+  return equipe+(p.energie==="bois"?"":'<div class="equipe"><span class="eq-l">Mise en service <small>(technicien)</small></span>'+EQUIPE_MES.map(n=>'<button class="eqb '+p.energie+'" data-mes="'+n+'" aria-pressed="'+mes.includes(n)+'"'+(S.canEdit?"":" disabled")+'>'+n+'</button>').join("")+
     '<label class="eq-date">le <input type="date" data-mesdate value="'+esc(p.mes_date||"")+'"'+(S.canEdit?"":" disabled")+'></label></div>');
 }
 const THEME_C={airair:"#16384d",aireau:"#212121",bois:"#3a1208"};

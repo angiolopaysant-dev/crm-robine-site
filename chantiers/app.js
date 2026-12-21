@@ -269,7 +269,7 @@ function ecranListe(){
   const vide = !S.cache ? '<p class="vide">'+(S.chargement?'Chargement de tes chantiers…':'Pas encore de données : il faut du réseau pour la première ouverture.')+'</p>'
     : (!g.jour.length && !g.avenir.length && !g.sansdate.length && !g.passes.length) ? '<p class="vide">Aucun chantier ne t’est affecté pour l’instant. Le bureau t’ajoute depuis le planning.</p>' : "";
   vue.innerHTML = entete(false)+'<main class="liste">'+(staff?'<p class="info">Vue du personnel : tous les chantiers publiés.</p>':'')+
-    (estMes()?'<p class="info">Mise en service : tes chantiers à mettre en service.</p>':'')+
+    (estMes()?'<p class="info">Technicien : tes mises en service.</p>':'')+
     '<button class="moyen" id="maj">'+(S.chargement?'Mise à jour…':'Actualiser')+'</button>'+(S.cache?'<p class="maj">Mis à jour à '+heure(S.cache.t)+'</p>':'')+
     vide+(S.cache&&vide===""?bloc("Aujourd’hui", g.jour, true)+bloc("À venir", g.avenir)+bloc("Date à fixer", g.sansdate)+
     (g.passes.length?'<details class="passes"><summary>Chantiers passés ('+g.passes.length+')</summary>'+g.passes.map(carte).join("")+'</details>':''):'')+
