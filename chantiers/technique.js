@@ -148,5 +148,37 @@ function suiviPhotos(debut, fin, photos, auj){
            dernierJour: auj === fin, finAttendue: dernier, nbFin, finOk: nbFin >= FIN_MIN, FIN_MIN };
 }
 
-self.TECH = { NATURES, ENERGIES, MARQUES, FLUIDES, SYMPTOMES, MESURES, CONTROLES, RESULTATS, GARANTIE, devinerRefs, controlesPour, mesuresPour, ficheHtml, rapportHtml, esc, suiviPhotos, jourParis, FIN_MIN };
+/* ---------- heures passées chaque jour (déboursé) ----------
+   Chaque jour de chantier (week-ends ignorés sauf 1er et dernier jour), jusqu'à aujourd'hui :
+   arrivée, départ et pause. La base n'accepte que les 15 derniers jours. */
+const DEPUIS_H = "2026-12-22", RECUL_H = 15;
+const jourMoins = (j, n) => { const d = new Date(j + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
+function suiviHeures(debut, fin, heures, auj){
+  auj = auj || jourParis(new Date().toISOString());
+  if(!debut) return null;
+  fin = fin && fin >= debut ? fin : debut;
+  const min = [DEPUIS_H, jourMoins(auj, RECUL_H)].sort().pop();
+  if(fin < min || debut > auj) return null;
+  const parJour = {};
+  for(const h of heures || []) parJour[h.jour] = h;
+  const jours = [];
+  for(let j = debut, n = 0; j <= fin && n < 120; j = jourSuivant(j), n++){
+    const dow = new Date(j + "T12:00:00Z").getUTCDay();
+    if((dow === 0 || dow === 6) && j !== debut && j !== fin) continue;
+    if(j > auj) break;
+    if(j < min) continue;
+    jours.push({ jour:j, h:parJour[j] || null, etat: parJour[j] ? "ok" : j === auj ? "a_faire" : "manque" });
+  }
+  if(!jours.length) return null;
+  return { jours, manquants: jours.filter(x => x.etat === "manque").map(x => x.jour), aujourdhui: jours.find(x => x.jour === auj) || null };
+}
+/* Durée en minutes entre deux heures « HH:MM », pause déduite (null si incohérent). */
+function dureeMin(arrivee, depart, pause){
+  const m = s => { const r = /^(\d{1,2}):(\d{2})/.exec(s || ""); return r ? +r[1] * 60 + +r[2] : null; };
+  const a = m(arrivee), d = m(depart); if(a == null || d == null || d <= a) return null;
+  const t = d - a - (+pause || 0); return t >= 1 && t <= 960 ? t : null;
+}
+const hm = m => Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0");
+
+self.TECH = { NATURES, ENERGIES, MARQUES, FLUIDES, SYMPTOMES, MESURES, CONTROLES, RESULTATS, GARANTIE, devinerRefs, controlesPour, mesuresPour, ficheHtml, rapportHtml, esc, suiviPhotos, jourParis, FIN_MIN, suiviHeures, dureeMin, hm };
 })();

@@ -505,6 +505,9 @@ html[data-proj="bois"] .btn:not(.ghost),html[data-proj="bois"] button.primary{ba
 .sbi-suivi p{margin:4px 0}
 .sbi-equipe{border-top:1px solid #e8dccf;margin-top:10px;padding-top:6px}
 .sbi-equipe h4{margin:10px 0 4px}
+.sbi-heures{width:100%;border-collapse:collapse;margin:4px 0 6px;font-size:.92rem}.sbi-heures th,.sbi-heures td{padding:4px 6px;border-bottom:1px solid #eadfd3;text-align:left}
+.sbi-heures th{font-size:.8rem;text-transform:uppercase;color:#8a5f40}.sbi-heures tfoot td{background:#faf4ee}.sbi-heures tr.tot td{font-weight:800;background:#f3e6da}
+.sbi-docs li.manque{color:#b3261e}
 .sbi-docs{list-style:none;padding:0;margin:4px 0}.sbi-docs li{padding:4px 0;border-bottom:1px dashed #eadfd3}
 .btn.petit{padding:3px 8px;font-size:.85rem;min-height:0}
 .sbi-envoi{margin:10px 0}.sbi-envoi .hint.ok{color:#1d6b33;font-weight:600}.sbi-envoi .hint.err{color:#a3271b}

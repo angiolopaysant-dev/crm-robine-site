@@ -11,7 +11,7 @@ const LOCALE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && localStor
 const SB_URL = LOCALE ? "http://127.0.0.1:54321" : "https://srnvgpdefddwxwbkadtj.supabase.co";
 const SB_KEY = LOCALE ? (localStorage.getItem("crm-sb-local-key") || "") : "sb_publishable_OHrLBex-Cn_aRvgk6oO9EA_vsehQy9G"; // clé publique
 const DOMAINE = "crm.robine.invalid";
-const K_RAPPORTS = "chantiers-rapports", K_BROUILLON = "chantiers-brouillon-", K_VUS = "chantiers-vus", CACHE_DOCS = "docs-chantiers";
+const K_HEURES = "chantiers-heures", K_RAPPORTS = "chantiers-rapports", K_BROUILLON = "chantiers-brouillon-", K_VUS = "chantiers-vus", CACHE_DOCS = "docs-chantiers";
 const K_SESSION = "chantiers-session", K_CACHE = "chantiers-cache", K_ID = "chantiers-identifiant", K_IOS = "chantiers-astuce-ios";
 const TYPES = { airair:"PAC air/air", aireau:"PAC air/eau", bois:"Poêle à bois" };
 const PHOTOS = [["avant","Avant"],["pendant","Pendant"],["apres","Après"],["anomalie","Problème"]];
@@ -26,6 +26,18 @@ const jourTexte = d => d ? new Date(d + "T12:00:00").toLocaleDateString("fr-FR",
 const jourCourt = d => d ? new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { weekday:"short", day:"2-digit", month:"2-digit" }) : "";
 const heure = t => new Date(t).toLocaleTimeString("fr-FR", { hour:"2-digit", minute:"2-digit" });
 const DEMI = { matin:"matin", "apres-midi":"après-midi" };
+/* icônes (traits simples, dessinées ici : aucune ressource externe) */
+const ICONES = {
+  nav:'<path d="M3 11l18-8-8 18-2-8-8-2z"/>', tel:'<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>',
+  cam:'<path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>',
+  doc:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8M8 9h2"/>',
+  elec:'<path d="M13 2L3 14h9l-1 8 10-12h-9z"/>', schema:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><path d="M10 6.5h4a2 2 0 0 1 2 2V14"/>',
+  horloge:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>', pin:'<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
+  chev:'<path d="M9 18l6-6-6-6"/>', retour:'<path d="M15 18l-6-6 6-6"/>', gal:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>',
+  ok:'<path d="M20 6L9 17l-5-5"/>', cal:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>', alerte:'<path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/>',
+  maj:'<path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.5 9a9 9 0 0 1 14.9-3.4L23 10M1 14l4.6 4.4A9 9 0 0 0 20.5 15"/>'
+};
+const ic = n => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + (ICONES[n] || "") + '</svg>';
 
 /* ---------- état ---------- */
 const S = { session: lsGet(K_SESSION, null), cache: lsGet(K_CACHE, null), file: [], photos: new Map(), typePhoto: null, horsLigne: false, chargement: false };
@@ -93,19 +105,19 @@ async function seConnecter(identifiant, mdp){
   S.session.profil = p[0]; lsSet(K_SESSION, S.session); lsSet(K_ID, identifiant);
 }
 async function seDeconnecter(){
-  const n = S.file.length + rapportsFile().length;
-  if(n && !confirm(n + " photo(s) ou rapport(s) ne sont pas encore envoyés. Elles seront perdues si tu te déconnectes. Continuer ?")) return;
+  const n = S.file.length + rapportsFile().length + heuresFile().length;
+  if(n && !confirm(n + " photo(s), heure(s) ou rapport(s) ne sont pas encore envoyés. Elles seront perdues si tu te déconnectes. Continuer ?")) return;
   if(!n && !confirm("Se déconnecter de l’application ?")) return;
   const s = S.session;
   if(s) appel(SB_URL + "/auth/v1/logout", { method:"POST", headers:{ apikey:SB_KEY, Authorization:"Bearer " + s.access_token } }).catch(() => {});
-  await idb.vider().catch(() => {}); S.file = []; localStorage.removeItem(K_RAPPORTS); localStorage.removeItem(K_VUS);
+  await idb.vider().catch(() => {}); S.file = []; localStorage.removeItem(K_RAPPORTS); localStorage.removeItem(K_HEURES); localStorage.removeItem(K_VUS);
   if(self.caches) await caches.delete(CACHE_DOCS).catch(() => {});
   Object.keys(localStorage).filter(k => k.startsWith(K_BROUILLON)).forEach(k => localStorage.removeItem(k));
   finSession("");
 }
 
 /* ---------- chantiers ---------- */
-const CHAMPS = "id,type,nature,urgence,technique,rapports(statut,resultat,maj_le,contenu),titre,client_nom,client_telephone,adresse,code_postal,ville,acces,notes_pose,date_debut,date_fin,demi_debut,demi_fin,statut,maj_le,chantier_materiel(ordre,reference,designation,quantite),photos(type,prise_le,cree_le),chantier_documents(id,type,titre,chemin,mime,taille)";
+const CHAMPS = "id,type,nature,urgence,technique,rapports(statut,resultat,maj_le,contenu),titre,client_nom,client_telephone,adresse,code_postal,ville,acces,notes_pose,date_debut,date_fin,demi_debut,demi_fin,statut,maj_le,chantier_materiel(ordre,reference,designation,quantite),photos(type,prise_le,cree_le),chantier_documents(id,type,titre,chemin,mime,taille),temps_chantier(jour,arrivee,depart,pause_min,minutes,commentaire,installateur_id)";
 const FILTRE_PH = "photos.type=in.(avancement,fin)";   // seules les photos obligatoires servent au suivi
 async function charger(){
   if(!S.session || S.chargement) return; S.chargement = true; majBarre();
@@ -209,6 +221,7 @@ async function viderFile(){
   if(envoiEnCours || !S.session) return; envoiEnCours = true; clearTimeout(relance);
   let envoyees = 0, coupure = false;
   try{
+    await envoyerHeures().catch(e => { if(e instanceof HorsLigne || e.statut === 401) coupure = true; });
     await envoyerRapports().catch(e => { if(e instanceof HorsLigne || e.statut === 401) coupure = true; });
     await relireFile();
     for(const p of S.file.filter(x => !x.erreur && x.uid === S.session.uid)){
@@ -225,7 +238,7 @@ async function viderFile(){
   }finally{
     envoiEnCours = false; await relireFile();
     if(envoyees) toast(envoyees > 1 ? envoyees + " photos envoyées" : "Photo envoyée");
-    if(S.session && (rapportsFile().length || S.file.some(x => !x.erreur && x.uid === S.session.uid))) relance = setTimeout(viderFile, coupure ? 30000 : 10000);
+    if(S.session && (rapportsFile().length || heuresFile().length || S.file.some(x => !x.erreur && x.uid === S.session.uid))) relance = setTimeout(viderFile, coupure ? 30000 : 10000);
     if(envoyees && location.hash.startsWith("#c-")) rendre();
   }
 }
@@ -235,7 +248,7 @@ let toastT = 0;
 function toast(m){ const t = $("toast"); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 3500); }
 function majBarre(envoi){
   const b = $("barre"); if(!b) return;
-  const att = S.file.filter(x => !x.erreur).length + rapportsFile().length, err = S.file.length - S.file.filter(x => !x.erreur).length;
+  const att = S.file.filter(x => !x.erreur).length + rapportsFile().length + heuresFile().length, err = S.file.length - S.file.filter(x => !x.erreur).length;
   if(!S.session){ b.hidden = true; return; }
   if(att){ b.hidden = false; b.className = "barre attente"; b.textContent = (envoiEnCours || envoi ? "Envoi en cours… " : "") + att + (att > 1 ? " envois en attente" : " envoi en attente") + (S.horsLigne || !navigator.onLine ? (att > 1 ? " : ils partiront" : " : il partira") + " dès que le réseau revient" : ""); }
   else if(err){ b.hidden = false; b.className = "barre erreur"; b.textContent = err + (err > 1 ? " photos non envoyées" : " photo non envoyée") + " : ouvre le chantier pour les voir"; }
@@ -252,11 +265,11 @@ function rendre(){
 }
 function entete(retour){
   const p = S.session && S.session.profil;
-  return '<header class="haut">'+(retour?'<a class="retour" href="#">‹ Mes chantiers</a>':'<span class="marque">ROBINE ÉNERGIES</span>')+(p&&!retour?'<span class="qui">'+esc(p.nom)+'</span>':'')+'</header>';
+  return '<header class="haut">'+(retour?'<a class="retour" href="#">'+ic("retour")+'Mes chantiers</a>':'<span class="marque"><i>R</i>ROBINE ÉNERGIES</span>')+(p&&!retour?'<span class="qui">'+esc(p.nom)+'</span>':'')+'</header>';
 }
 function ecranConnexion(){
   document.title = "Chantiers · ROBINE ÉNERGIES";
-  vue.innerHTML = '<header class="haut"><span class="marque">ROBINE ÉNERGIES</span></header><main class="connexion">'+
+  vue.innerHTML = '<header class="haut"><span class="marque"><i>R</i>ROBINE ÉNERGIES</span></header><main class="connexion">'+
     '<h1>Mes chantiers</h1><p class="aide">Connecte-toi avec l’identifiant et le mot de passe donnés par le bureau.</p>'+
     (S.messageConnexion?'<p class="alerte">'+esc(S.messageConnexion)+'</p>':'')+
     '<form id="f-cx" autocomplete="on"><label>Identifiant<input id="cx-id" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required value="'+esc(lsGet(K_ID, ""))+'"></label>'+
@@ -284,9 +297,9 @@ function carte(x){
   const c = x.c, enAttente = S.file.filter(p => p.chantier_id === c.id).length, d = mesDates(x);
   const nat = libNature(c), rap = rapportDe(c);
   return '<a class="carte '+esc(c.type)+(natureDe(c)!=="pose"?' int '+esc(c.nature):'')+'" href="#c-'+encodeURIComponent(c.id)+'">'+(nat?'<span class="badge '+esc(natureDe(c))+'">'+esc(nat)+'</span>':'')+(c.urgence==="urgente"?'<span class="badge urgent">Urgent</span>':'')+(estNouveau(c.id)?'<span class="badge nouveau">Nouveau</span>':'')+'<span class="c-date">'+esc(d.debut?jourCourt(d.debut)+(d.fin&&d.fin!==d.debut?' → '+jourCourt(d.fin):''):'Date à fixer')+'</span>'+
-    '<b class="c-nom">'+esc(c.client_nom)+'</b><span class="c-lieu">'+esc(villeDe(c)||"Adresse à compléter")+'</span>'+
+    '<b class="c-nom">'+esc(c.client_nom)+'</b><span class="c-lieu">'+ic("pin")+esc(villeDe(c)||"Adresse à compléter")+'</span>'+
     '<span class="c-type"><i class="pastille '+esc(c.type)+'"></i>'+esc(TYPES[c.type]||"")+(c.titre?' · '+esc(c.titre):'')+'</span>'+
-    (enAttente?'<span class="c-att">'+enAttente+' photo(s) à envoyer</span>':'')+pucesSuivi(suiviPose(x))+(avecRapport(c)?'<span class="c-rap '+(rap&&rap.statut==="termine"?"ok":"")+'">'+(rapportEnAttente(c.id)?"Rapport à envoyer":rap?(rap.statut==="termine"?"Rapport envoyé":"Rapport commencé"):"Rapport à faire")+'</span>':'')+'</a>';
+    (enAttente?'<span class="c-att">'+enAttente+' photo(s) à envoyer</span>':'')+pucesSuivi(suiviPose(x))+pucesHeures(suiviH(x))+(avecRapport(c)?'<span class="c-rap '+(rap&&rap.statut==="termine"?"ok":"")+'">'+(rapportEnAttente(c.id)?"Rapport à envoyer":rap?(rap.statut==="termine"?"Rapport envoyé":"Rapport commencé"):"Rapport à faire")+'</span>':'')+'<span class="c-fl">'+ic("chev")+'</span></a>';
 }
 function ecranListe(){
   document.title = "Mes chantiers · ROBINE ÉNERGIES";
@@ -296,7 +309,7 @@ function ecranListe(){
     : (!g.jour.length && !g.avenir.length && !g.sansdate.length && !g.passes.length) ? '<p class="vide">Aucun chantier ne t’est affecté pour l’instant. Le bureau t’ajoute depuis le planning.</p>' : "";
   vue.innerHTML = entete(false)+'<main class="liste">'+(staff?'<p class="info">Vue du personnel : tous les chantiers publiés.</p>':'')+
     rappelJour(g.jour)+(estMes()?'<p class="info">Technicien : mises en service, SAV, dépannages et entretiens.</p>':'')+
-    '<button class="moyen" id="maj">'+(S.chargement?'Mise à jour…':'Actualiser')+'</button>'+(S.cache?'<p class="maj">Mis à jour à '+heure(S.cache.t)+'</p>':'')+
+    '<button class="moyen" id="maj">'+ic("maj")+(S.chargement?'Mise à jour…':'Actualiser')+'</button>'+(S.cache?'<p class="maj">Mis à jour à '+heure(S.cache.t)+'</p>':'')+
     vide+(S.cache&&vide===""?bloc("Aujourd’hui", g.jour, true)+bloc("À venir", g.avenir)+bloc("Date à fixer", g.sansdate)+
     (g.passes.length?'<details class="passes"><summary>Chantiers passés ('+g.passes.length+')</summary>'+g.passes.map(carte).join("")+'</details>':''):'')+
     (S.cache&&S.cache.expires?'<p class="maj">'+(S.cache.expires>1?S.cache.expires+' chantiers terminés ne sont':'1 chantier terminé n’est')+' plus accessible'+(S.cache.expires>1?'s':'')+' (2 semaines après le premier accès). Besoin d’y revenir : demande au bureau.</p>':'')+
@@ -308,9 +321,15 @@ function ecranListe(){
 function rappelJour(l){
   const soir = new Date().getHours() >= 15, debut = soir ? "Avant de partir : " : "Ce soir avant de partir : ";
   return l.map(x => {
-    const s = suiviPose(x); if(!s || !s.aujourdhui) return "";
-    if(s.finAttendue) return s.finOk ? "" : '<a class="rappel'+(soir?' soir':'')+'" href="#c-'+encodeURIComponent(x.c.id)+'">'+debut+'photos de l’installation terminée, '+esc(x.c.client_nom)+' ('+s.nbFin+' / '+s.FIN_MIN+').</a>';
-    return s.aujourdhui.etat === "ok" ? "" : '<a class="rappel'+(soir?' soir':'')+'" href="#c-'+encodeURIComponent(x.c.id)+'">'+debut+'photo de l’avancement du chantier, '+esc(x.c.client_nom)+'.</a>';
+    const s = suiviPose(x), h = suiviH(x), manque = [];
+    if(s && s.aujourdhui){
+      if(s.finAttendue){ if(!s.finOk) manque.push("photos de l’installation terminée (" + s.nbFin + " / " + s.FIN_MIN + ")"); }
+      else if(s.aujourdhui.etat !== "ok") manque.push("photo de l’avancement");
+    }
+    if(h && h.aujourdhui && h.aujourdhui.etat !== "ok") manque.push("tes heures du jour");
+    if(h && h.manquants.length) manque.push(pluriel(h.manquants.length, "jour") + " sans heures");
+    if(!manque.length) return "";
+    return '<a class="rappel'+(soir?' soir':'')+'" href="#c-'+encodeURIComponent(x.c.id)+'">'+ic(soir?"alerte":"horloge")+'<span>'+debut+esc(manque.length > 1 ? manque.slice(0, -1).join(", ") + " et " + manque[manque.length - 1] : manque[0])+' · '+esc(x.c.client_nom)+'</span></a>';
   }).join("");
 }
 function astuceInstall(){
@@ -344,9 +363,11 @@ async function docsAJour(liste){
   const gardes = new Set(ok.flatMap(x => (x.c.chantier_documents || []).map(doc => cleDoc(doc.chemin))));
   for(const req of await cache.keys()) if(!gardes.has(req.url)) await cache.delete(req);
 }
+const ICONE_DOC = { fiche_pose:"doc", fiche_elec:"elec", schema:"schema", plan:"doc" };
 function blocDocuments(c){
-  const l = docsDe(c); if(!l.length) return "";
-  return '<div class="bloc docs"><small>Dossier de chantier</small>'+l.map(d => '<a class="gros doc '+esc(d.type)+'" data-doc="'+esc(d.id)+'" target="_blank" rel="noopener" aria-disabled="true"><span>'+esc(TYPES_DOC[d.type] || d.titre)+'</span><i>préparation…</i></a>').join("")+'</div>';
+  const l = docsDe(c);
+  if(!l.length) return natureDe(c) === "pose" ? '<div class="bloc docs docs-vide"><small>'+ic("doc")+'Dossier de chantier</small><p>Pas encore donné par le bureau. Il arrive ici tout seul (fiche installateur, fiche électricité, schéma) dès que le chargé d’affaires l’envoie.</p></div>' : "";
+  return '<div class="bloc docs"><small>'+ic("doc")+'Dossier de chantier</small>'+l.map(d => '<a class="gros doc '+esc(d.type)+'" data-doc="'+esc(d.id)+'" target="_blank" rel="noopener" aria-disabled="true">'+ic(ICONE_DOC[d.type] || "doc")+'<span>'+esc(TYPES_DOC[d.type] || d.titre)+'<i>préparation…</i></span></a>').join("")+'</div>';
 }
 async function lierDocuments(c){
   for(const d of docsDe(c)){
@@ -377,9 +398,9 @@ function pucesSuivi(s){
 }
 function blocObligatoires(x, s){
   if(!s) return "";
-  const btn = (type, texte, cls) => '<label class="gros photo '+(cls||"")+'">'+texte+'<input type="file" accept="image/*" capture="environment" data-oblig="'+type+'" hidden></label>';
-  const gal = type => '<label class="lien">ou depuis la galerie<input type="file" accept="image/*" multiple data-oblig="'+type+'" hidden></label>';
-  let h = '<div class="bloc oblig"><small>Photos obligatoires</small>';
+  const btn = (type, texte, cls) => '<label class="gros photo '+(cls||"")+'">'+ic("cam")+texte+'<input type="file" accept="image/*" capture="environment" data-oblig="'+type+'" hidden></label>';
+  const gal = type => '<label class="lien">'+ic("gal")+'ou depuis la galerie<input type="file" accept="image/*" multiple data-oblig="'+type+'" hidden></label>';
+  let h = s.aujourdhui || s.finAttendue ? '<div class="etape'+(s.aujourdhui && !s.finAttendue ? (s.aujourdhui.etat === "ok" ? " ok" : "") : s.finOk ? " ok" : "")+'"><b>1</b>Photo'+(s.finAttendue ? "s de fin" : " du jour")+'</div>' : "";
   if(s.aujourdhui && !s.finAttendue){
     h += s.aujourdhui.etat === "ok" ? '<p class="oblig-ok">Photo d’avancement du jour prise ✓</p>'
       : '<p class="oblig-a">Avant de partir ce soir : prends une photo de l’avancement du chantier.</p>';
@@ -394,8 +415,8 @@ function blocObligatoires(x, s){
   }
   if(s.jours.length > 1 || s.manquants.length)
     h += '<ul class="jours">'+s.jours.map(j => '<li class="'+j.etat+'">'+esc(jourCourt(j.jour))+' <b>'+(j.etat === "ok" ? "✓" : j.etat === "manque" ? "manque" : "à faire")+'</b></li>').join("")+'</ul>'+
-      (s.manquants.length ? '<p class="oblig-aide">Photo oubliée un jour ? Ajoute-la depuis la galerie : elle compte pour le jour où elle a été prise.</p><label class="moyen">Ajouter une photo oubliée<input type="file" accept="image/*" multiple data-oblig="avancement" hidden></label>' : "");
-  return h + '</div>';
+      (s.manquants.length ? '<p class="oblig-aide">Photo oubliée un jour ? Ajoute-la depuis la galerie : elle compte pour le jour où elle a été prise.</p><label class="moyen">'+ic("gal")+'Ajouter une photo oubliée<input type="file" accept="image/*" multiple data-oblig="avancement" hidden></label>' : "");
+  return h;
 }
 function typeParDefaut(x){ const d = mesDates(x), auj = aujourdhui(); return d.debut && auj < d.debut ? "avant" : d.fin && auj > d.fin ? "apres" : "pendant"; }
 function ecranChantier(id){
@@ -409,10 +430,10 @@ function ecranChantier(id){
   vue.innerHTML = entete(true)+'<main class="fiche">'+
     '<p class="f-type"><i class="pastille '+esc(c.type)+'"></i>'+esc(TYPES[c.type]||"")+(c.titre?' · '+esc(c.titre):'')+(c.statut==="termine"&&!estMes()?' · <b>terminé</b>':'')+'</p>'+
     (libNature(c)?'<p class="f-nat"><span class="badge '+esc(natureDe(c))+'">'+esc(libNature(c))+'</span>'+(c.urgence==="urgente"?'<span class="badge urgent">Urgent</span>':'')+'</p>':'')+
-    '<h1>'+esc(c.client_nom)+'</h1><p class="f-quand">'+esc(quand(x))+'</p>'+blocDocuments(c)+blocObligatoires(x, suiviPose(x))+
-    '<div class="bloc"><small>Adresse</small><p class="grand">'+(adr?esc(adr):'<i>Adresse non renseignée : demande au bureau.</i>')+'</p>'+
-      (adr?'<a class="gros" href="https://www.google.com/maps/dir/?api=1&amp;destination='+encodeURIComponent(adr)+'" target="_blank" rel="noopener">Itinéraire</a><a class="lien" href="https://waze.com/ul?navigate=yes&amp;q='+encodeURIComponent(adr)+'" target="_blank" rel="noopener">Ouvrir dans Waze</a>':'')+'</div>'+
-    '<div class="bloc"><small>Client</small><p class="grand">'+esc(c.client_nom)+'</p>'+(tel?'<a class="gros vert" href="tel:'+esc(tel)+'">Appeler · '+esc(c.client_telephone)+'</a>':'<p><i>Téléphone non renseigné.</i></p>')+'</div>'+
+    '<h1>'+esc(c.client_nom)+'</h1><p class="f-quand">'+ic("cal")+esc(quand(x))+'</p>'+blocJournee(x)+blocDocuments(c)+
+    '<div class="bloc"><small>'+ic("pin")+'Adresse</small><p class="grand">'+(adr?esc(adr):'<i>Adresse non renseignée : demande au bureau.</i>')+'</p>'+
+      (adr?'<a class="gros" href="https://www.google.com/maps/dir/?api=1&amp;destination='+encodeURIComponent(adr)+'" target="_blank" rel="noopener">'+ic("nav")+'Itinéraire</a><a class="lien" href="https://waze.com/ul?navigate=yes&amp;q='+encodeURIComponent(adr)+'" target="_blank" rel="noopener">Ouvrir dans Waze</a>':'')+'</div>'+
+    '<div class="bloc"><small>'+ic("tel")+'Client</small><p class="grand">'+esc(c.client_nom)+'</p>'+(tel?'<a class="gros vert" href="tel:'+esc(tel)+'">'+ic("tel")+'Appeler · '+esc(c.client_telephone)+'</a>':'<p><i>Téléphone non renseigné.</i></p>')+'</div>'+
     (c.technique?'<div class="bloc tech">'+TK().ficheHtml(c.technique, natureDe(c))+'</div>':'')+
     (avecRapport(c)?blocRapport(c):'')+
     (c.acces?'<div class="bloc"><small>Accès et consignes</small><p class="texte">'+esc(c.acces)+'</p></div>':'')+
@@ -420,8 +441,8 @@ function ecranChantier(id){
     (c.notes_pose?'<div class="bloc"><small>Notes de pose</small><p class="texte">'+esc(c.notes_pose)+'</p></div>':'')+
     '<section class="photos"><h2>Photos</h2>'+
       '<div class="types" role="radiogroup" aria-label="Type de photo">'+PHOTOS.map(([k,l])=>'<button role="radio" aria-checked="'+(S.typePhoto.type===k)+'" data-type="'+k+'" class="'+k+'">'+l+'</button>').join("")+'</div>'+
-      '<label class="gros photo">Prendre une photo<input type="file" accept="image/*" capture="environment" id="ph-cam" hidden></label>'+
-      '<label class="moyen">Ajouter depuis la galerie<input type="file" accept="image/*" multiple id="ph-gal" hidden></label>'+
+      '<label class="gros photo">'+ic("cam")+'Prendre une photo<input type="file" accept="image/*" capture="environment" id="ph-cam" hidden></label>'+
+      '<label class="moyen">'+ic("gal")+'Ajouter depuis la galerie<input type="file" accept="image/*" multiple id="ph-gal" hidden></label>'+
       '<label class="com">Commentaire (facultatif, pour la prochaine photo)<textarea id="ph-com" rows="2" maxlength="500" placeholder="Ex. fuite au raccord, mur fissuré…"></textarea></label>'+
       (enAttente.length?'<div class="attente"><h3>Sur le téléphone, en attente d’envoi</h3><div class="grille">'+enAttente.map(p=>'<figure><img data-local="'+esc(p.id)+'" alt=""><figcaption><b class="t '+esc(p.type)+'">'+esc(NOM_PHOTO[p.type])+'</b>'+(p.erreur?'<span class="err">'+esc(p.erreur)+'</span><button class="petit" data-garder="'+esc(p.id)+'">Enregistrer sur le téléphone</button><button class="petit" data-oublier="'+esc(p.id)+'">Supprimer</button>':'<span>en attente</span>')+'</figcaption></figure>').join("")+'</div></div>':'')+
       '<div id="ph-liste" class="grille"></div></section>'+(x.fin?'<p class="maj">Fiche accessible jusqu’au '+esc(new Date(new Date(x.fin).getTime() - 1).toLocaleDateString("fr-FR", { weekday:"long", day:"numeric", month:"long", timeZone:"Europe/Paris" }))+' inclus.</p>':'')+'</main>';
@@ -432,6 +453,7 @@ function ecranChantier(id){
   enAttente.forEach(p => { const im = vue.querySelector('[data-local="'+p.id+'"]'); if(im){ im.src = URL.createObjectURL(p.blob); im.onload = () => URL.revokeObjectURL(im.src); } });
   vue.querySelectorAll("[data-garder]").forEach(b => b.onclick = () => { const p = S.file.find(q => q.id === b.dataset.garder); if(!p) return; const a = document.createElement("a"); a.href = URL.createObjectURL(p.blob); a.download = (c.client_nom + " " + p.prise_le.slice(0,10) + " " + p.type + ".jpg").replace(/[\\/:*?"<>|]/g, " "); document.body.append(a); a.click(); a.remove(); });
   vue.querySelectorAll("[data-oublier]").forEach(b => b.onclick = async () => { if(!confirm("Supprimer cette photo du téléphone ? Elle n’a pas été envoyée.")) return; await idb.retirer(b.dataset.oublier); await relireFile(); rendre(); });
+  lierHeures(x);
   photosChantier(id); lierDocuments(c);
 }
 async function photosChantier(id){
@@ -445,6 +467,88 @@ async function photosChantier(id){
     const r = { liste, urls: await urlsSignees(liste.map(p => p.chemin)), t: Date.now() };
     S.photos.set(id, r); dessiner(r);
   }catch(e){ if($("ph-liste")) $("ph-liste").innerHTML = '<p class="vide">'+(e instanceof HorsLigne ? "Photos déjà envoyées : visibles quand le réseau revient." : esc(e.message))+'</p>'; }
+}
+
+/* ---------- heures passées sur le chantier (déboursé) ----------
+   Saisie chaque soir : arrivée, départ, pause. Gardée sur le téléphone puis envoyée (même sans réseau sur place).
+   Un seul relevé par personne et par jour : un nouvel envoi remplace le précédent. */
+const PAUSES = [[0,"0"],[30,"30 min"],[45,"45 min"],[60,"1 h"],[90,"1 h 30"]];
+const heuresFile = () => (lsGet(K_HEURES, []) || []).filter(q => S.session && q.uid === S.session.uid);
+const mesHeures = c => {
+  const uid = S.session && S.session.uid, l = (c.temps_chantier || []).filter(h => h.installateur_id === uid).map(h => Object.assign({}, h, { arrivee:String(h.arrivee).slice(0,5), depart:String(h.depart).slice(0,5) }));
+  for(const q of heuresFile().filter(q => q.chantier_id === c.id)){ const i = l.findIndex(h => h.jour === q.jour); const v = Object.assign({ attente:true }, q); if(i >= 0) l[i] = v; else l.push(v); }
+  return l;
+};
+function suiviH(x){
+  const c = x.c; if(natureDe(c) !== "pose" || estMes() || !S.session || (S.session.profil && S.session.profil.role === "staff") || !TK().suiviHeures) return null;
+  const d = mesDates(x); return TK().suiviHeures(d.debut, d.fin, mesHeures(c), aujourdhui());
+}
+function pucesHeures(h){
+  if(!h) return "";
+  let s = "";
+  if(h.aujourdhui) s += h.aujourdhui.etat === "ok" ? '<span class="c-ph ok">'+ic("horloge")+'Heures ✓ '+esc(TK().hm(h.aujourdhui.h.minutes || TK().dureeMin(h.aujourdhui.h.arrivee, h.aujourdhui.h.depart, h.aujourdhui.h.pause_min) || 0))+'</span>' : '<span class="c-ph">'+ic("horloge")+'Heures du jour à noter</span>';
+  if(h.manquants.length) s += '<span class="c-ph manque">'+pluriel(h.manquants.length, "jour")+' sans heures</span>';
+  return s;
+}
+function jourChoisi(x, h){
+  if(S.jourH && S.jourH.id === x.c.id && h.jours.some(j => j.jour === S.jourH.jour)) return S.jourH.jour;
+  const j = h.aujourdhui && h.aujourdhui.etat !== "ok" ? h.aujourdhui.jour : h.manquants[0] || (h.aujourdhui ? h.aujourdhui.jour : h.jours[h.jours.length - 1].jour);
+  S.jourH = { id:x.c.id, jour:j }; return j;
+}
+function blocHeures(x, h, num){
+  if(!h) return "";
+  const jour = jourChoisi(x, h), e = (h.jours.find(j => j.jour === jour) || {}).h;
+  const prec = mesHeures(x.c).filter(y => y.jour < jour).sort((a, b) => b.jour.localeCompare(a.jour))[0];
+  const v = e || { arrivee: prec ? prec.arrivee : "", depart:"", pause_min: prec ? prec.pause_min : 60 };
+  const etiquette = j => j.jour === aujourdhui() ? "Aujourd’hui" : jourCourt(j.jour);
+  let s = '<div class="etape'+(h.aujourdhui && h.aujourdhui.etat === "ok" && !h.manquants.length ? " ok" : "")+'"><b>'+num+'</b>Mes heures sur le chantier</div>';
+  if(h.jours.length > 1) s += '<ul class="jours">'+h.jours.map(j => '<li class="jb"><button type="button" class="'+j.etat+'" data-jourh="'+j.jour+'" aria-pressed="'+(j.jour === jour)+'">'+esc(etiquette(j))+' '+(j.etat === "ok" ? "✓" : j.etat === "manque" ? "· à noter" : "")+'</button></li>').join("")+'</ul>';
+  const jt = jourTexte(jour); s += '<p class="oblig-aide"><b>'+esc(jour === aujourdhui() ? "Aujourd’hui" : jt.charAt(0).toUpperCase() + jt.slice(1))+'</b> — '+(e ? (e.attente ? "enregistré sur le téléphone, envoi dès que le réseau revient. " : "envoyé au bureau. ") + "Tu peux corriger." : jour === aujourdhui() ? "à noter avant de partir ce soir." : "jour oublié : note tes heures.")+'</p>';
+  s += '<div class="heures"><label>Arrivée<input type="time" id="h-arr" value="'+esc(v.arrivee)+'" step="300"></label><label>Départ<input type="time" id="h-dep" value="'+esc(v.depart)+'" step="300"></label>'+
+       (jour === aujourdhui() ? '<button type="button" class="moyen" data-hmaint="h-arr">Arrivé maintenant</button><button type="button" class="moyen" data-hmaint="h-dep">Je pars maintenant</button>' : '')+'</div>';
+  s += '<p class="lib">Pause (repas)</p><div class="pauses" role="radiogroup">'+PAUSES.map(([m, l]) => '<button type="button" data-pause="'+m+'" aria-pressed="'+(Number(v.pause_min) === m)+'">'+l+'</button>').join("")+'</div>';
+  s += '<p class="total" id="h-total"><span>Temps sur le chantier</span><b>—</b></p><p class="alerte" id="h-err" hidden></p>';
+  s += '<button class="gros vert" id="h-ok">'+ic("ok")+(e ? "Corriger mes heures" : "Enregistrer mes heures")+'</button>';
+  return s;
+}
+function blocJournee(x){
+  const s = suiviPose(x), h = suiviH(x);
+  if(!s && !h) return "";
+  const photoDuJour = s && (s.aujourdhui || s.finAttendue);
+  return '<div class="bloc oblig"><small>'+ic("horloge")+'Ma journée — obligatoire</small>'+(photoDuJour ? blocObligatoires(x, s) : "")+blocHeures(x, h, photoDuJour ? 2 : 1)+(s && !photoDuJour ? blocObligatoires(x, s) : "")+'</div>';
+}
+function lierHeures(x){
+  const btn = $("h-ok"); if(!btn) return;
+  const pause = () => Number((vue.querySelector("[data-pause][aria-pressed=true]") || { dataset:{ pause:0 } }).dataset.pause);
+  const calc = () => { const m = TK().dureeMin($("h-arr").value, $("h-dep").value, pause()), el = $("h-total");
+    el.classList.toggle("ko", m == null && !!$("h-arr").value && !!$("h-dep").value); el.querySelector("b").textContent = m == null ? "—" : TK().hm(m); return m; };
+  vue.querySelectorAll("[data-jourh]").forEach(b => b.onclick = () => { S.jourH = { id:x.c.id, jour:b.dataset.jourh }; rendre(); });
+  vue.querySelectorAll("[data-pause]").forEach(b => b.onclick = () => { vue.querySelectorAll("[data-pause]").forEach(y => y.setAttribute("aria-pressed", y === b)); calc(); });
+  vue.querySelectorAll("[data-hmaint]").forEach(b => b.onclick = () => { const d = new Date(); d.setMinutes(Math.round(d.getMinutes() / 5) * 5); $(b.dataset.hmaint).value = d.toLocaleTimeString("fr-FR", { hour:"2-digit", minute:"2-digit", timeZone:"Europe/Paris" }); calc(); });
+  ["h-arr","h-dep"].forEach(i => $(i).oninput = calc); calc();
+  btn.onclick = () => {
+    const er = $("h-err"), m = calc(); er.hidden = true;
+    if(!$("h-arr").value || !$("h-dep").value){ er.hidden = false; er.textContent = "Indique ton heure d’arrivée et ton heure de départ."; return; }
+    if(m == null){ er.hidden = false; er.textContent = "Heures incohérentes : le départ doit être après l’arrivée, et la journée faire moins de 16 h une fois la pause retirée."; return; }
+    const jour = S.jourH.jour, q = { chantier_id:x.c.id, uid:S.session.uid, jour, arrivee:$("h-arr").value, depart:$("h-dep").value, pause_min:pause(), t:Date.now() };
+    lsSet(K_HEURES, (lsGet(K_HEURES, []) || []).filter(y => !(y.chantier_id === q.chantier_id && y.uid === q.uid && y.jour === jour)).concat([q]));
+    S.jourH = null; toast("Heures enregistrées : " + TK().hm(m) + (navigator.onLine ? "" : " (envoi dès que le réseau revient)")); rendre(); viderFile();
+  };
+}
+async function envoyerHeures(){
+  for(const q of heuresFile()){
+    try{
+      await rest("temps_chantier?on_conflict=chantier_id,installateur_id,jour", { method:"POST", prefer:"resolution=merge-duplicates,return=minimal",
+        body:{ chantier_id:q.chantier_id, installateur_id:q.uid, jour:q.jour, arrivee:q.arrivee, depart:q.depart, pause_min:q.pause_min } });
+    }catch(e){
+      if(e instanceof HorsLigne || e.statut === 401) throw e;
+      if(e.statut >= 500) throw e;
+      toast("Heures du " + jourCourt(q.jour) + " refusées : chantier plus affecté ou jour trop ancien. Appelle le bureau.");
+    }
+    lsSet(K_HEURES, (lsGet(K_HEURES, []) || []).filter(y => !(y.chantier_id === q.chantier_id && y.uid === q.uid && y.jour === q.jour && y.t === q.t)));
+    const x = ((S.cache && S.cache.liste) || []).find(y => y.c.id === q.chantier_id);
+    if(x){ const l = (x.c.temps_chantier || []).filter(h => !(h.installateur_id === q.uid && h.jour === q.jour)); l.push({ jour:q.jour, arrivee:q.arrivee, depart:q.depart, pause_min:q.pause_min, minutes:TK().dureeMin(q.arrivee, q.depart, q.pause_min), installateur_id:q.uid }); x.c.temps_chantier = l; lsSet(K_CACHE, S.cache); }
+  }
 }
 
 /* ---------- rapport d'intervention ---------- */
