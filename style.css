@@ -445,3 +445,5 @@ html[data-proj="bois"] .btn:not(.ghost),html[data-proj="bois"] button.primary{ba
 
 .cmdbox{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-weight:600;cursor:pointer}
 .cmdbox input{width:22px;height:22px;accent-color:var(--accent,#EB620B)}
+.dhead{position:relative}
+.dhead-edit{position:absolute;top:10px;right:10px;z-index:2}

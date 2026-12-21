@@ -644,7 +644,7 @@ function vDossier(id){
   const fm=coordOf(f), d=D(id), isC=f.type==="client", adr=(fm.adresse||"").trim();
   let h='<section class="dhead" data-edit="dossier:'+esc(id)+'"><div class="cover"'+blobAttr(d.photo,true)+'><span class="init">'+esc(initials(f.nom))+'</span>'+
     (S.canEdit?'<label>'+(d.photo?"Changer la photo":"Ajouter une photo")+'<input type="file" accept="image/*" data-cover="'+esc(id)+'"></label>':"")+'</div>'+
-    '<div class="dinfo"><div><h2 class="dname">'+esc(f.nom)+'</h2>'+(isC?'<p class="hint">Dossier client</p>':'<p class="hint">Fournisseur</p>')+'<p class="hint">'+esc([fm.contact,adr].filter(Boolean).join(", "))+'</p></div>'+contactActions(fm)+'</div></section>';
+    (S.canEdit?'<button class="btn dhead-edit" data-editdossier="'+esc(id)+'">✎ Modifier</button>':"")+'<div class="dinfo"><div><h2 class="dname">'+esc(f.nom)+'</h2>'+(isC?'<p class="hint">Dossier client</p>':'<p class="hint">Fournisseur</p>')+'<p class="hint">'+esc([fm.contact,adr].filter(Boolean).join(", "))+'</p></div>'+contactActions(fm)+'</div></section>';
   h+=newsBlocks(f,id);
   if(!isC){ view.innerHTML=h+'<div id="dpane">'+paneClient(f)+'</div>'; hydrate(view); return; }
   const ps=projetsOf(f), ong=ps.filter(p=>stageP(f,p)!=="termine"), arc=ps.filter(p=>stageP(f,p)==="termine");
@@ -1388,6 +1388,7 @@ document.addEventListener("click",async e=>{
   if(t.dataset.plus){ $("f-date").value=addDays(today(),Number(t.dataset.plus)); return; }
   if(t.dataset.devis){ openDevisSheet(t.dataset.devis); return; }
   if(t.dataset.editdevis){ openEditDevis(t.dataset.editdevis); return; }
+  if(t.dataset.editdossier){ openEdit("dossier:"+t.dataset.editdossier,t); return; }
   if(t.dataset.editproj){ openEditProj(t.dataset.editproj); return; }
   if(t.dataset.setcover){ try{ await setDossier(t.dataset.for,{photo:t.dataset.setcover}); toast("Photo du dossier changée"); rerender(); }catch(err){ failToast(err); } return; }
   if(t.dataset.deldoc){ if(!confirm("Retirer ce fichier du dossier ?")) return; try{ await removeDoc(t.dataset.deldoc); toast("Fichier retiré"); rerender(); }catch(err){ failToast(err); } return; }
