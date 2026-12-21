@@ -116,5 +116,37 @@ function rapportHtml(r, energie, nature){
     '</div>';
 }
 
-self.TECH = { NATURES, ENERGIES, MARQUES, FLUIDES, SYMPTOMES, MESURES, CONTROLES, RESULTATS, GARANTIE, devinerRefs, controlesPour, mesuresPour, ficheHtml, rapportHtml, esc };
+/* ---------- photos obligatoires des chantiers de pose ----------
+   Chaque jour de chantier : au moins 1 photo « avancement » (prise avant de partir).
+   Dernier jour : au moins FIN_MIN photos « fin » (installation terminée) pour clôturer.
+   Le jour d'une photo est celui de sa prise, à l'heure de Paris. Week-ends ignorés, sauf 1er et dernier jour. */
+const FIN_MIN = 2, DEPUIS = "2026-12-22";   // règle en vigueur à partir de cette date (pas de rappel sur les chantiers déjà faits)
+const jourParis = iso => { try{ return new Date(iso).toLocaleDateString("sv-SE", { timeZone:"Europe/Paris" }); }catch(e){ return String(iso || "").slice(0, 10); } };
+const jourSuivant = j => { const d = new Date(j + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); };
+function suiviPhotos(debut, fin, photos, auj){
+  auj = auj || jourParis(new Date().toISOString());
+  if(!debut) return null;
+  fin = fin && fin >= debut ? fin : debut;
+  if(fin < DEPUIS) return null;
+  const parJour = {}; let nbFin = 0;
+  for(const p of photos || []){
+    if(p.type !== "avancement" && p.type !== "fin") continue;
+    const j = jourParis(p.prise_le || p.cree_le);
+    parJour[j] = (parJour[j] || 0) + 1;
+    if(p.type === "fin") nbFin++;
+  }
+  const jours = [];
+  for(let j = debut, n = 0; j <= fin && n < 120; j = jourSuivant(j), n++){
+    const dow = new Date(j + "T12:00:00Z").getUTCDay();
+    if((dow === 0 || dow === 6) && j !== debut && j !== fin) continue;
+    if(j > auj) break;
+    if(j < DEPUIS) continue;
+    jours.push({ jour:j, nb:parJour[j] || 0, etat: parJour[j] ? "ok" : j === auj ? "a_faire" : "manque" });
+  }
+  const dernier = auj >= fin;
+  return { jours, manquants: jours.filter(x => x.etat === "manque").map(x => x.jour), aujourdhui: jours.find(x => x.jour === auj) || null,
+           dernierJour: auj === fin, finAttendue: dernier, nbFin, finOk: nbFin >= FIN_MIN, FIN_MIN };
+}
+
+self.TECH = { NATURES, ENERGIES, MARQUES, FLUIDES, SYMPTOMES, MESURES, CONTROLES, RESULTATS, GARANTIE, devinerRefs, controlesPour, mesuresPour, ficheHtml, rapportHtml, esc, suiviPhotos, jourParis, FIN_MIN };
 })();

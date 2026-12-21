@@ -16,7 +16,7 @@ const FENETRE_JOURS = 90; // identique à la synchronisation (SYNCHRO_FENETRE_JO
 const CLE_SESSION = "crm-sb-session";
 const X = () => self.CRMX;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const TYPES_PHOTO = {avant:"Avant", pendant:"Pendant", apres:"Après", anomalie:"Anomalie"};
+const TYPES_PHOTO = {avant:"Avant", pendant:"Pendant", apres:"Après", anomalie:"Anomalie", avancement:"Avancement du jour", fin:"Installation terminée"};
 
 /* ---------- client Supabase minimal (aucune dépendance) ---------- */
 class ErreurSB extends Error { constructor(m, statut){ super(m); this.statut = statut; } }
@@ -181,6 +181,19 @@ function ficheChantier(){
   });
 }
 
+/* ---------- suivi des photos obligatoires (avancement du jour, installation terminée) ---------- */
+function suiviHtml(e){
+  const T = self.TECH, c = e && e.ch;
+  if(!T || !T.suiviPhotos || !c || (c.nature && c.nature !== "pose")) return "";
+  const s = T.suiviPhotos(c.date_debut, c.date_fin, e.liste);
+  if(!s || !s.jours.length) return "";
+  const j = d => X().frDate(d);
+  return '<div class="sbi-suivi"><b>Photos obligatoires</b>'+
+    '<ul>'+s.jours.map(x => '<li class="'+x.etat+'">'+esc(j(x.jour))+' : '+(x.etat==="ok"?x.nb+' photo'+(x.nb>1?'s':''):x.etat==="manque"?'<b>pas de photo d’avancement</b>':'à prendre ce soir')+'</li>').join("")+'</ul>'+
+    (s.finAttendue?'<p class="'+(s.finOk?'ok':'manque')+'">Installation terminée : '+s.nbFin+' / '+s.FIN_MIN+' photo'+(s.FIN_MIN>1?'s':'')+(s.finOk?' ✓':' — chantier pas encore clôturé côté photos')+'</p>':'')+
+    (s.manquants.length?'<p class="manque">'+s.manquants.length+' jour'+(s.manquants.length>1?'s':'')+' sans photo d’avancement.</p>':'')+'</div>';
+}
+
 /* ---------- onglet Photos : photos des installateurs ---------- */
 const photosCache = new Map(); // projet_id → {liste, urls, t} | "…" | {erreur}
 function blocPhotos(f, p){
@@ -193,16 +206,16 @@ function blocPhotos(f, p){
     if(!e || (e.t && Date.now() - e.t > 9 * 60000)){
       if(e !== "…"){ photosCache.set(pid, "…");
         (async () => {
-          const ch = await SB.rest("chantiers?select=id&projet_id=eq." + encodeURIComponent(pid));
+          const ch = await SB.rest("chantiers?select=id,nature,date_debut,date_fin&projet_id=eq." + encodeURIComponent(pid));
           if(!ch[0]) return { liste:[], urls:{}, t:Date.now() };
           const liste = await SB.rest("photos?select=id,chemin,type,commentaire,prise_le,cree_le,archivee_le,profiles(nom)&chantier_id=eq." + ch[0].id + "&order=cree_le.desc");
-          return { liste, urls: await SB.urlsSignees(liste.map(q => q.chemin), 600), t:Date.now() };
+          return { liste, ch:ch[0], urls: await SB.urlsSignees(liste.map(q => q.chemin), 600), t:Date.now() };
         })().then(r => { photosCache.set(pid, r); x.rerender(); }).catch(err => { photosCache.set(pid, { erreur: err.message, t:Date.now() }); x.rerender(); });
       }
       corps = '<p class="status"><span class="spin"></span> Lecture des photos…</p>';
     } else if(e.erreur) corps = '<p class="err">'+esc(e.erreur)+'</p>'+(SB.connecte()?'':boutonConnexion());
-    else if(!e.liste.length) corps = '<p class="empty">Aucune photo prise par les installateurs pour ce projet.</p>';
-    else corps = '<div class="photos">'+e.liste.map(q => '<figure class="sbi-ph"><a href="'+esc(e.urls[q.chemin]||"#")+'" target="_blank" rel="noopener"><img src="'+esc(e.urls[q.chemin]||"")+'" alt="'+esc(TYPES_PHOTO[q.type]||"")+'" loading="lazy"></a><figcaption><b class="sbi-t '+esc(q.type)+'">'+esc(TYPES_PHOTO[q.type]||q.type)+'</b> '+esc(x.frDate(String(q.prise_le||q.cree_le).slice(0,10)))+(q.profiles&&q.profiles.nom?' · '+esc(q.profiles.nom):'')+(q.commentaire?'<br><span>'+esc(q.commentaire)+'</span>':'')+'<br><button data-sbi-dl="'+esc(q.chemin)+'" data-nom="'+esc(f.nom+" "+String(q.prise_le||q.cree_le).slice(0,10)+" "+q.type+" "+q.id.slice(0,8)+".jpg")+'">Télécharger</button>'+(q.archivee_le?'<small> · copiée dans le dossier</small>':'')+'</figcaption></figure>').join("")+'</div>';
+    else if(!e.liste.length) corps = suiviHtml(e)+'<p class="empty">Aucune photo prise par les installateurs pour ce projet.</p>';
+    else corps = suiviHtml(e)+'<div class="photos">'+e.liste.map(q => '<figure class="sbi-ph"><a href="'+esc(e.urls[q.chemin]||"#")+'" target="_blank" rel="noopener"><img src="'+esc(e.urls[q.chemin]||"")+'" alt="'+esc(TYPES_PHOTO[q.type]||"")+'" loading="lazy"></a><figcaption><b class="sbi-t '+esc(q.type)+'">'+esc(TYPES_PHOTO[q.type]||q.type)+'</b> '+esc(x.frDate(String(q.prise_le||q.cree_le).slice(0,10)))+(q.profiles&&q.profiles.nom?' · '+esc(q.profiles.nom):'')+(q.commentaire?'<br><span>'+esc(q.commentaire)+'</span>':'')+'<br><button data-sbi-dl="'+esc(q.chemin)+'" data-nom="'+esc(f.nom+" "+String(q.prise_le||q.cree_le).slice(0,10)+" "+q.type+" "+q.id.slice(0,8)+".jpg")+'">Télécharger</button>'+(q.archivee_le?'<small> · copiée dans le dossier</small>':'')+'</figcaption></figure>').join("")+'</div>';
   }
   return '<section class="sbi-photos"><h3 style="margin:18px 0 8px">Photos des installateurs</h3>'+corps+'</section>';
 }

@@ -15,7 +15,7 @@ const K_RAPPORTS = "chantiers-rapports", K_BROUILLON = "chantiers-brouillon-";
 const K_SESSION = "chantiers-session", K_CACHE = "chantiers-cache", K_ID = "chantiers-identifiant", K_IOS = "chantiers-astuce-ios";
 const TYPES = { airair:"PAC air/air", aireau:"PAC air/eau", bois:"Poêle à bois" };
 const PHOTOS = [["avant","Avant"],["pendant","Pendant"],["apres","Après"],["anomalie","Problème"]];
-const NOM_PHOTO = Object.fromEntries(PHOTOS);
+const NOM_PHOTO = { ...Object.fromEntries(PHOTOS), avancement:"Avancement du jour", fin:"Installation terminée" };
 const $ = id => document.getElementById(id);
 const vue = $("vue");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -104,15 +104,16 @@ async function seDeconnecter(){
 }
 
 /* ---------- chantiers ---------- */
-const CHAMPS = "id,type,nature,urgence,technique,rapports(statut,resultat,maj_le,contenu),titre,client_nom,client_telephone,adresse,code_postal,ville,acces,notes_pose,date_debut,date_fin,demi_debut,demi_fin,statut,maj_le,chantier_materiel(ordre,reference,designation,quantite)";
+const CHAMPS = "id,type,nature,urgence,technique,rapports(statut,resultat,maj_le,contenu),titre,client_nom,client_telephone,adresse,code_postal,ville,acces,notes_pose,date_debut,date_fin,demi_debut,demi_fin,statut,maj_le,chantier_materiel(ordre,reference,designation,quantite),photos(type,prise_le,cree_le)";
+const FILTRE_PH = "photos.type=in.(avancement,fin)";   // seules les photos obligatoires servent au suivi
 async function charger(){
   if(!S.session || S.chargement) return; S.chargement = true; majBarre();
   try{
     let liste;
     if(S.session.profil && S.session.profil.role === "staff"){
-      liste = (await rest("chantiers?select=" + CHAMPS + "&order=date_debut.asc.nullslast")).map(c => ({ c, arrivee:null }));
+      liste = (await rest("chantiers?select=" + CHAMPS + "&" + FILTRE_PH + "&order=date_debut.asc.nullslast")).map(c => ({ c, arrivee:null }));
     } else {
-      liste = (await rest("chantier_installateurs?select=date_debut,chantiers(" + CHAMPS + ")&installateur_id=eq." + S.session.uid)).filter(a => a.chantiers).map(a => ({ c:a.chantiers, arrivee:a.date_debut }));
+      liste = (await rest("chantier_installateurs?select=date_debut,chantiers(" + CHAMPS + ")&chantiers." + FILTRE_PH + "&installateur_id=eq." + S.session.uid)).filter(a => a.chantiers).map(a => ({ c:a.chantiers, arrivee:a.date_debut }));
     }
     liste.forEach(x => (x.c.chantier_materiel || []).sort((a, b) => a.ordre - b.ordre));
     S.cache = { t: Date.now(), uid: S.session.uid, liste }; lsSet(K_CACHE, S.cache); S.horsLigne = false;
@@ -180,6 +181,11 @@ async function ajouterPhotos(fichiers, chantierId, type, commentaire){
   if(n) toast((n > 1 ? n + " photos enregistrées" : "Photo enregistrée") + (navigator.onLine ? " : envoi en cours" : " sur le téléphone : envoi dès que le réseau revient"));
   viderFile();
 }
+function noterEnvoyee(p){
+  if(p.type !== "avancement" && p.type !== "fin" || !S.cache) return;
+  const x = (S.cache.liste || []).find(y => y.c.id === p.chantier_id); if(!x) return;
+  (x.c.photos = x.c.photos || []).push({ type:p.type, prise_le:p.prise_le }); lsSet(K_CACHE, S.cache);
+}
 async function relireFile(){ try{ S.file = (await idb.tout()).sort((a, b) => a.ajoutee - b.ajoutee); }catch(e){ S.file = []; } majBarre(); }
 let envoiEnCours = false, relance = 0;
 async function envoyerUne(p){
@@ -198,7 +204,7 @@ async function viderFile(){
     await relireFile();
     for(const p of S.file.filter(x => !x.erreur && x.uid === S.session.uid)){
       majBarre(true);
-      try{ await envoyerUne(p); await idb.retirer(p.id); envoyees++; S.photos.delete(p.chantier_id); }
+      try{ await envoyerUne(p); await idb.retirer(p.id); envoyees++; S.photos.delete(p.chantier_id); noterEnvoyee(p); }
       catch(e){
         if(e instanceof HorsLigne){ coupure = true; break; }
         if(e.statut === 401){ coupure = true; break; }
@@ -269,7 +275,7 @@ function carte(x){
   return '<a class="carte '+esc(c.type)+(natureDe(c)!=="pose"?' int '+esc(c.nature):'')+'" href="#c-'+encodeURIComponent(c.id)+'">'+(nat?'<span class="badge '+esc(natureDe(c))+'">'+esc(nat)+'</span>':'')+(c.urgence==="urgente"?'<span class="badge urgent">Urgent</span>':'')+'<span class="c-date">'+esc(d.debut?jourCourt(d.debut)+(d.fin&&d.fin!==d.debut?' → '+jourCourt(d.fin):''):'Date à fixer')+'</span>'+
     '<b class="c-nom">'+esc(c.client_nom)+'</b><span class="c-lieu">'+esc(villeDe(c)||"Adresse à compléter")+'</span>'+
     '<span class="c-type"><i class="pastille '+esc(c.type)+'"></i>'+esc(TYPES[c.type]||"")+(c.titre?' · '+esc(c.titre):'')+'</span>'+
-    (enAttente?'<span class="c-att">'+enAttente+' photo(s) à envoyer</span>':'')+(avecRapport(c)?'<span class="c-rap '+(rap&&rap.statut==="termine"?"ok":"")+'">'+(rapportEnAttente(c.id)?"Rapport à envoyer":rap?(rap.statut==="termine"?"Rapport envoyé":"Rapport commencé"):"Rapport à faire")+'</span>':'')+'</a>';
+    (enAttente?'<span class="c-att">'+enAttente+' photo(s) à envoyer</span>':'')+pucesSuivi(suiviPose(x))+(avecRapport(c)?'<span class="c-rap '+(rap&&rap.statut==="termine"?"ok":"")+'">'+(rapportEnAttente(c.id)?"Rapport à envoyer":rap?(rap.statut==="termine"?"Rapport envoyé":"Rapport commencé"):"Rapport à faire")+'</span>':'')+'</a>';
 }
 function ecranListe(){
   document.title = "Mes chantiers · ROBINE ÉNERGIES";
@@ -278,7 +284,7 @@ function ecranListe(){
   const vide = !S.cache ? '<p class="vide">'+(S.chargement?'Chargement de tes chantiers…':'Pas encore de données : il faut du réseau pour la première ouverture.')+'</p>'
     : (!g.jour.length && !g.avenir.length && !g.sansdate.length && !g.passes.length) ? '<p class="vide">Aucun chantier ne t’est affecté pour l’instant. Le bureau t’ajoute depuis le planning.</p>' : "";
   vue.innerHTML = entete(false)+'<main class="liste">'+(staff?'<p class="info">Vue du personnel : tous les chantiers publiés.</p>':'')+
-    (estMes()?'<p class="info">Technicien : mises en service, SAV, dépannages et entretiens.</p>':'')+
+    rappelJour(g.jour)+(estMes()?'<p class="info">Technicien : mises en service, SAV, dépannages et entretiens.</p>':'')+
     '<button class="moyen" id="maj">'+(S.chargement?'Mise à jour…':'Actualiser')+'</button>'+(S.cache?'<p class="maj">Mis à jour à '+heure(S.cache.t)+'</p>':'')+
     vide+(S.cache&&vide===""?bloc("Aujourd’hui", g.jour, true)+bloc("À venir", g.avenir)+bloc("Date à fixer", g.sansdate)+
     (g.passes.length?'<details class="passes"><summary>Chantiers passés ('+g.passes.length+')</summary>'+g.passes.map(carte).join("")+'</details>':''):'')+
@@ -287,11 +293,56 @@ function ecranListe(){
   const ia = $("installer"); if(ia) ia.onclick = async () => { const p = S.invite; S.invite = null; if(p){ p.prompt(); await p.userChoice.catch(() => {}); } rendre(); };
   const fi = $("ios-ok"); if(fi) fi.onclick = () => { lsSet(K_IOS, 1); rendre(); };
 }
+function rappelJour(l){
+  const soir = new Date().getHours() >= 15, debut = soir ? "Avant de partir : " : "Ce soir avant de partir : ";
+  return l.map(x => {
+    const s = suiviPose(x); if(!s || !s.aujourdhui) return "";
+    if(s.finAttendue) return s.finOk ? "" : '<a class="rappel'+(soir?' soir':'')+'" href="#c-'+encodeURIComponent(x.c.id)+'">'+debut+'photos de l’installation terminée, '+esc(x.c.client_nom)+' ('+s.nbFin+' / '+s.FIN_MIN+').</a>';
+    return s.aujourdhui.etat === "ok" ? "" : '<a class="rappel'+(soir?' soir':'')+'" href="#c-'+encodeURIComponent(x.c.id)+'">'+debut+'photo de l’avancement du chantier, '+esc(x.c.client_nom)+'.</a>';
+  }).join("");
+}
 function astuceInstall(){
   if(matchMedia("(display-mode: standalone)").matches || navigator.standalone) return "";
   if(S.invite) return '<button class="moyen" id="installer">Installer l’application sur le téléphone</button>';
   if(/iphone|ipad|ipod/i.test(navigator.userAgent) && !lsGet(K_IOS, 0)) return '<div class="info">Pour l’avoir comme une application : touche <b>Partager</b> (carré avec une flèche), puis <b>Sur l’écran d’accueil</b>. <button class="petit" id="ios-ok">Compris</button></div>';
   return "";
+}
+/* ---------- photos obligatoires (chantiers de pose) ---------- */
+function suiviPose(x){
+  const c = x.c; if(natureDe(c) !== "pose" || estMes() || !TK().suiviPhotos) return null;
+  const d = mesDates(x), ph = [...(c.photos || []), ...S.file.filter(p => p.chantier_id === c.id && !p.erreur)];
+  return TK().suiviPhotos(d.debut, d.fin, ph, aujourdhui());
+}
+const pluriel = (n, m) => n + " " + m + (n > 1 ? "s" : "");
+function pucesSuivi(s){
+  if(!s) return "";
+  let h = "";
+  if(s.aujourdhui && !s.finAttendue) h += s.aujourdhui.etat === "ok" ? '<span class="c-ph ok">Photo du jour ✓</span>' : '<span class="c-ph">Photo d’avancement à prendre</span>';
+  if(s.finAttendue) h += s.finOk ? '<span class="c-ph ok">Photos de fin ✓</span>' : '<span class="c-ph">Photos de fin : '+s.nbFin+' / '+s.FIN_MIN+'</span>';
+  if(s.manquants.length) h += '<span class="c-ph manque">'+pluriel(s.manquants.length, "jour")+' sans photo</span>';
+  return h;
+}
+function blocObligatoires(x, s){
+  if(!s) return "";
+  const btn = (type, texte, cls) => '<label class="gros photo '+(cls||"")+'">'+texte+'<input type="file" accept="image/*" capture="environment" data-oblig="'+type+'" hidden></label>';
+  const gal = type => '<label class="lien">ou depuis la galerie<input type="file" accept="image/*" multiple data-oblig="'+type+'" hidden></label>';
+  let h = '<div class="bloc oblig"><small>Photos obligatoires</small>';
+  if(s.aujourdhui && !s.finAttendue){
+    h += s.aujourdhui.etat === "ok" ? '<p class="oblig-ok">Photo d’avancement du jour prise ✓</p>'
+      : '<p class="oblig-a">Avant de partir ce soir : prends une photo de l’avancement du chantier.</p>';
+    h += btn("avancement", s.aujourdhui.etat === "ok" ? "Ajouter une photo d’avancement" : "Photo d’avancement du jour", s.aujourdhui.etat === "ok" ? "second" : "");
+  }
+  if(s.finAttendue){
+    h += s.finOk ? '<p class="oblig-ok">Installation terminée : '+pluriel(s.nbFin, "photo")+' ✓ — chantier clôturé côté photos.</p>'
+      : '<p class="oblig-a">Fin de chantier : '+s.FIN_MIN+' photos minimum de l’installation terminée pour clôturer ('+s.nbFin+' / '+s.FIN_MIN+').</p><p class="oblig-aide">Vue d’ensemble, unité extérieure, partie intérieure (module, ballon ou poêle), raccordements.</p>';
+    h += btn("fin", s.finOk ? "Ajouter une photo de fin" : "Photo de l’installation terminée", s.finOk ? "second" : "") + gal("fin");
+  } else {
+    h += '<details class="oblig-tot"><summary>Chantier terminé plus tôt que prévu ?</summary>'+btn("fin", "Photo de l’installation terminée", "second")+gal("fin")+'</details>';
+  }
+  if(s.jours.length > 1 || s.manquants.length)
+    h += '<ul class="jours">'+s.jours.map(j => '<li class="'+j.etat+'">'+esc(jourCourt(j.jour))+' <b>'+(j.etat === "ok" ? "✓" : j.etat === "manque" ? "manque" : "à faire")+'</b></li>').join("")+'</ul>'+
+      (s.manquants.length ? '<p class="oblig-aide">Photo oubliée un jour ? Ajoute-la depuis la galerie : elle compte pour le jour où elle a été prise.</p><label class="moyen">Ajouter une photo oubliée<input type="file" accept="image/*" multiple data-oblig="avancement" hidden></label>' : "");
+  return h + '</div>';
 }
 function typeParDefaut(x){ const d = mesDates(x), auj = aujourdhui(); return d.debut && auj < d.debut ? "avant" : d.fin && auj > d.fin ? "apres" : "pendant"; }
 function ecranChantier(id){
@@ -304,7 +355,7 @@ function ecranChantier(id){
   vue.innerHTML = entete(true)+'<main class="fiche">'+
     '<p class="f-type"><i class="pastille '+esc(c.type)+'"></i>'+esc(TYPES[c.type]||"")+(c.titre?' · '+esc(c.titre):'')+(c.statut==="termine"&&!estMes()?' · <b>terminé</b>':'')+'</p>'+
     (libNature(c)?'<p class="f-nat"><span class="badge '+esc(natureDe(c))+'">'+esc(libNature(c))+'</span>'+(c.urgence==="urgente"?'<span class="badge urgent">Urgent</span>':'')+'</p>':'')+
-    '<h1>'+esc(c.client_nom)+'</h1><p class="f-quand">'+esc(quand(x))+'</p>'+
+    '<h1>'+esc(c.client_nom)+'</h1><p class="f-quand">'+esc(quand(x))+'</p>'+blocObligatoires(x, suiviPose(x))+
     '<div class="bloc"><small>Adresse</small><p class="grand">'+(adr?esc(adr):'<i>Adresse non renseignée : demande au bureau.</i>')+'</p>'+
       (adr?'<a class="gros" href="https://www.google.com/maps/dir/?api=1&amp;destination='+encodeURIComponent(adr)+'" target="_blank" rel="noopener">Itinéraire</a><a class="lien" href="https://waze.com/ul?navigate=yes&amp;q='+encodeURIComponent(adr)+'" target="_blank" rel="noopener">Ouvrir dans Waze</a>':'')+'</div>'+
     '<div class="bloc"><small>Client</small><p class="grand">'+esc(c.client_nom)+'</p>'+(tel?'<a class="gros vert" href="tel:'+esc(tel)+'">Appeler · '+esc(c.client_telephone)+'</a>':'<p><i>Téléphone non renseigné.</i></p>')+'</div>'+
@@ -323,6 +374,7 @@ function ecranChantier(id){
   document.querySelectorAll("[data-type]").forEach(b => b.onclick = () => { S.typePhoto.type = b.dataset.type; document.querySelectorAll("[data-type]").forEach(y => y.setAttribute("aria-checked", y === b)); });
   const prendre = async (inp) => { const fs = [...inp.files]; inp.value = ""; if(!fs.length) return; const com = $("ph-com").value; $("ph-com").value = ""; await ajouterPhotos(fs, id, S.typePhoto.type, com); rendre(); };
   $("ph-cam").onchange = e => prendre(e.target); $("ph-gal").onchange = e => prendre(e.target);
+  vue.querySelectorAll("[data-oblig]").forEach(inp => inp.onchange = async () => { const fs = [...inp.files]; inp.value = ""; if(!fs.length) return; await ajouterPhotos(fs, id, inp.dataset.oblig, null); rendre(); });
   enAttente.forEach(p => { const im = vue.querySelector('[data-local="'+p.id+'"]'); if(im){ im.src = URL.createObjectURL(p.blob); im.onload = () => URL.revokeObjectURL(im.src); } });
   vue.querySelectorAll("[data-garder]").forEach(b => b.onclick = () => { const p = S.file.find(q => q.id === b.dataset.garder); if(!p) return; const a = document.createElement("a"); a.href = URL.createObjectURL(p.blob); a.download = (c.client_nom + " " + p.prise_le.slice(0,10) + " " + p.type + ".jpg").replace(/[\\/:*?"<>|]/g, " "); document.body.append(a); a.click(); a.remove(); });
   vue.querySelectorAll("[data-oublier]").forEach(b => b.onclick = async () => { if(!confirm("Supprimer cette photo du téléphone ? Elle n’a pas été envoyée.")) return; await idb.retirer(b.dataset.oublier); await relireFile(); rendre(); });
