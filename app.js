@@ -627,7 +627,7 @@ function newsBlocks(f,id){
   if(pend.length) h+='<div class="pending"><strong>'+pend.length+' info'+(pend.length>1?"s":"")+' en attente de rangement dans la fiche ('+nextSync()+')</strong>'+pend.slice(0,4).map(e=>'<p>'+esc(TYPES[e.type]||e.type)+' : '+esc(e.texte)+'</p>').join("")+'</div>';
   return h;
 }
-function cmdBlock(p,ro){ const on=!!p.materiel_commande; return '<label class="cmdbox"><input type="checkbox" data-cmd="1"'+(on?" checked":"")+ro+'><span>Matériel commandé'+(on&&p.materiel_commande_le?' <small class="hint">(le '+esc(frDate(p.materiel_commande_le))+')</small>':"")+'</span></label>'; }
+function cmdBlock(p,ro){ const on=!!p.materiel_commande; return '<div class="cmdrow"><label class="cmdbox"><input type="checkbox" data-cmd="1"'+(on?" checked":"")+ro+'><span>Matériel commandé</span></label><label class="cmddate">Date de commande<input type="date" data-cmddate="1" value="'+esc(p.materiel_commande_le||"")+'"'+ro+'></label></div>'; }
 function projCard(f,p){
   const st=stageP(f,p), pj=projet(f), done=st==="termine";
   const lab=p.legacy?(pj.intitule||pj.type||ENERGIES[p.energie]):projLabel(f,p);
@@ -1414,6 +1414,8 @@ document.addEventListener("change",async e=>{
     try{ await patchCur(id,{[k]:el.value}); toast("Date enregistrée");
       if(f && el.value && /chantier/.test(k)) await envoyer({client:f.nom,fiche:f.chemin,type:"historique",texte:"- "+today()+" — "+(S.curP&&!S.curP.legacy?"["+ENERGIES[S.curP.energie]+"] ":"")+(k==="chantier_debut"?"Début de chantier prévu le ":"Fin de chantier prévue le ")+el.value});
       rerender(); }catch(err){ failToast(err); } return; }
+  if(el.dataset.cmddate&&S.curP){ const id=routeIds().id, f=S.fiches.find(x=>x.id===id), v=el.value; try{ await setProjet(id,S.curP.id,{materiel_commande:!!v||!!S.curP.materiel_commande,materiel_commande_le:v}); toast(v?"Date de commande enregistrée":"Date retirée");
+      if(v&&f) await envoyer({client:f.nom,fiche:f.chemin,type:"historique",texte:"- "+today()+" — "+(S.curP.legacy?"":"["+ENERGIES[S.curP.energie]+"] ")+"Matériel commandé le "+v}); rerender(); }catch(err){ failToast(err); } return; }
   if(el.dataset.cmd&&S.curP){ const id=routeIds().id, f=S.fiches.find(x=>x.id===id), on=el.checked; try{ await setProjet(id,S.curP.id,{materiel_commande:on,materiel_commande_le:on?today():""}); toast(on?"Matériel marqué commandé":"Matériel marqué non commandé");
       if(f) await envoyer({client:f.nom,fiche:f.chemin,type:"historique",texte:"- "+today()+" — "+(S.curP.legacy?"":"["+ENERGIES[S.curP.energie]+"] ")+(on?"Matériel commandé (case cochée dans le CRM)":"Case « matériel commandé » décochée dans le CRM")}); rerender(); }catch(err){ el.checked=!on; failToast(err); } return; }
   if(el.dataset.half&&S.curP){ try{ await setProjet(routeIds().id,S.curP.id,{[el.dataset.half]:el.value}); toast("Planning mis à jour"); rerender(); }catch(err){ failToast(err); } return; }
