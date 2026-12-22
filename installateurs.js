@@ -183,7 +183,7 @@ function ficheChantier(){
 }
 
 /* ---------- dossier de chantier donné à l'équipe, accès, envoi immédiat ---------- */
-const SEL_CHANTIER = "id,maj_le,date_debut,date_fin,technique,temps_chantier(jour,arrivee,depart,pause_min,minutes,installateur_id),rapports(statut,resultat,maj_le,contenu),chantier_documents(id,type,titre,source,taille,cree_le),chantier_installateurs(installateur_id,premier_acces,date_debut,profiles(nom,code_equipe))";
+const SEL_CHANTIER = "id,maj_le,date_debut,date_fin,technique,charge_nom,messages(id,texte,probleme,statut,cree_le,auteur_nom),stock_mouvements(article_id,type,quantite,stock_articles(designation,reference,unite)),rapports(statut,resultat,maj_le,contenu),chantier_documents(id,type,titre,source,taille,cree_le),chantier_installateurs(installateur_id,premier_acces,date_debut,profiles(nom,code_equipe))";
 const TYPES_DOC = { fiche_pose:"Fiche installateur", fiche_elec:"Fiche électricité", schema:"Schéma de principe", plan:"Plan" };
 const INTERDIT = /devis|facture|prix|tarif|acompte|aide|maprime|cee|etude|bon.de.commande|contrat|marge/i;
 const sansAccent = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -214,7 +214,7 @@ function blocEquipe(f, pid, e){
       const fin = finAcces(a.premier_acces, a.date_debut, e.date_debut), nom = (a.profiles && a.profiles.nom) || "?", fini = fin && fin <= new Date();
       return '<li><b>'+esc(nom)+'</b> · '+(!a.premier_acces ? 'pas encore ouverte' : fini ? '<span class="err">accès terminé le '+esc(jourFr(fin - 1))+'</span>' : 'ouverte le '+esc(jourFr(a.premier_acces))+' à '+esc(heureFr(a.premier_acces))+', jusqu’au '+esc(jourFr(fin - 1))+' inclus')+
         (edit && a.premier_acces ? ' <button class="btn ghost petit" data-sbi-rouvrir="'+esc(a.installateur_id)+'" data-ch="'+esc(e.id)+'" data-pid="'+esc(pid)+'">'+(fini ? 'Rouvrir 2 semaines' : 'Prolonger : 2 semaines à partir d’aujourd’hui')+'</button>' : '')+'</li>'; }).join("")+'</ul>';
-  return h + heuresHtml(e) + boutonEnvoi(pid, e) + '</div>';
+  return h + (self.CRMTER ? self.CRMTER.filChantier(e) + self.CRMTER.materielChantier(e) : '') + boutonEnvoi(pid, e) + '</div>';
 }
 /* Envoi immédiat (dernière minute) : lance la synchronisation sans attendre la demi-heure et suit l'arrivée dans la base. */
 const envois = new Map();   // pid → { etat, texte }
@@ -248,40 +248,6 @@ async function envoyerMaintenant(pid){
 }
 
 
-/* ---------- heures passées sur le chantier (déboursé main-d'œuvre) ----------
-   Saisies chaque soir par les installateurs. Le coût n'est jamais calculé sur les téléphones. */
-const hm = m => Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0");
-const nomDe = (e, id) => { const a = (e.chantier_installateurs || []).find(y => y.installateur_id === id); return (a && a.profiles && a.profiles.nom) || "ancien membre de l’équipe"; };
-function heuresHtml(e){
-  const l = (e.temps_chantier || []).slice().sort((a, b) => a.jour.localeCompare(b.jour) || nomDe(e, a.installateur_id).localeCompare(nomDe(e, b.installateur_id)));
-  const x = X(), T = self.TECH, parPers = new Map();
-  l.forEach(h => parPers.set(h.installateur_id, (parPers.get(h.installateur_id) || 0) + h.minutes));
-  const tot = l.reduce((s, h) => s + h.minutes, 0);
-  // jours sans heures, par personne affectée (mêmes règles que sur le téléphone)
-  const manques = T && T.suiviHeures ? (e.chantier_installateurs || []).map(a => {
-      const deb = a.date_debut || e.date_debut, fin = e.date_fin && e.date_fin >= deb ? e.date_fin : deb;
-      const s = T.suiviHeures(deb, fin, l.filter(h => h.installateur_id === a.installateur_id));
-      return s && s.manquants.length ? '<li class="manque"><b>'+esc((a.profiles && a.profiles.nom) || "?")+'</b> : pas d’heures le '+s.manquants.map(d => esc(x.frDate(d))).join(", ")+'</li>' : "";
-    }).join("") : "";
-  let h = '<h4>Heures sur le chantier <small class="hint">saisies chaque soir par l’équipe, pour le déboursé</small></h4>';
-  if(!l.length) return h + '<p class="hint">Aucune heure saisie pour l’instant.</p>' + (manques ? '<ul class="sbi-docs">'+manques+'</ul>' : '');
-  h += '<table class="sbi-heures"><thead><tr><th>Jour</th><th>Personne</th><th>Arrivée</th><th>Départ</th><th>Pause</th><th>Durée</th></tr></thead><tbody>'+
-    l.map(r => '<tr><td>'+esc(x.frDate(r.jour))+'</td><td>'+esc(nomDe(e, r.installateur_id))+'</td><td>'+esc(String(r.arrivee).slice(0,5))+'</td><td>'+esc(String(r.depart).slice(0,5))+'</td><td>'+esc(r.pause_min)+' min</td><td><b>'+esc(hm(r.minutes))+'</b></td></tr>').join("")+'</tbody><tfoot>'+
-    [...parPers].map(([id, m]) => '<tr><td colspan="5">Total '+esc(nomDe(e, id))+'</td><td><b>'+esc(hm(m))+'</b></td></tr>').join("")+
-    '<tr class="tot"><td colspan="5">Total chantier ('+(tot / 60).toFixed(2).replace(".", ",")+' h)</td><td><b>'+esc(hm(tot))+'</b></td></tr></tfoot></table>'+
-    (manques ? '<ul class="sbi-docs">'+manques+'</ul>' : '')+
-    '<button class="btn ghost petit" data-sbi-csv="'+esc(e.id)+'">Télécharger les heures (Excel)</button>';
-  return h;
-}
-function telechargerHeures(e, nom){
-  const l = (e.temps_chantier || []).slice().sort((a, b) => a.jour.localeCompare(b.jour)), x = X();
-  const c = v => { const s = String(v ?? ""); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  const lignes = ["Jour;Personne;Arrivée;Départ;Pause (min);Durée;Heures décimales"].concat(l.map(r => [x.frDate(r.jour), nomDe(e, r.installateur_id), String(r.arrivee).slice(0,5), String(r.depart).slice(0,5), r.pause_min, hm(r.minutes), (r.minutes / 60).toFixed(2).replace(".", ",")].map(c).join(";")));
-  const tot = l.reduce((s, r) => s + r.minutes, 0); lignes.push("", ["Total chantier", "", "", "", "", hm(tot), (tot / 60).toFixed(2).replace(".", ",")].map(c).join(";"));
-  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + lignes.join("\r\n") + "\r\n"], { type:"text/csv;charset=utf-8" }));
-  a.download = ("Heures chantier " + (nom || "") + ".csv").replace(/[\\/:*?"<>|]/g, " "); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-}
-
 /* ---------- suivi des photos obligatoires (avancement du jour, installation terminée) ---------- */
 function suiviHtml(e){
   const T = self.TECH, c = e && e.ch;
@@ -291,7 +257,8 @@ function suiviHtml(e){
   const j = d => X().frDate(d);
   return '<div class="sbi-suivi"><b>Photos obligatoires</b>'+
     '<ul>'+s.jours.map(x => '<li class="'+x.etat+'">'+esc(j(x.jour))+' : '+(x.etat==="ok"?x.nb+' photo'+(x.nb>1?'s':''):x.etat==="manque"?'<b>pas de photo d’avancement</b>':'à prendre ce soir')+'</li>').join("")+'</ul>'+
-    (s.finAttendue?'<p class="'+(s.finOk?'ok':'manque')+'">Installation terminée : '+s.nbFin+' / '+s.FIN_MIN+' photo'+(s.FIN_MIN>1?'s':'')+(s.finOk?' ✓':' — chantier pas encore clôturé côté photos')+'</p>':'')+
+    (s.finAttendue&&c.type==="aireau"&&T.elementsFin?(()=>{ const el = T.elementsFin(e.liste, c.messages); return '<p class="'+(el.reste?'manque':'ok')+'">Photos de fin par élément : '+el.liste.map(x => esc(x.nom)+(x.etat==="ok"?" ✓":x.etat==="absent"?" (absent)":" ✗")).join(", ")+'</p>'; })():
+     s.finAttendue?'<p class="'+(s.finOk?'ok':'manque')+'">Installation terminée : '+s.nbFin+' / '+s.FIN_MIN+' photo'+(s.FIN_MIN>1?'s':'')+(s.finOk?' ✓':' — chantier pas encore clôturé côté photos')+'</p>':'')+
     (s.manquants.length?'<p class="manque">'+s.manquants.length+' jour'+(s.manquants.length>1?'s':'')+' sans photo d’avancement.</p>':'')+'</div>';
 }
 
@@ -307,16 +274,16 @@ function blocPhotos(f, p){
     if(!e || (e.t && Date.now() - e.t > 9 * 60000)){
       if(e !== "…"){ photosCache.set(pid, "…");
         (async () => {
-          const ch = await SB.rest("chantiers?select=id,nature,date_debut,date_fin&projet_id=eq." + encodeURIComponent(pid));
+          const ch = await SB.rest("chantiers?select=id,type,nature,date_debut,date_fin,messages(texte)&projet_id=eq." + encodeURIComponent(pid));
           if(!ch[0]) return { liste:[], urls:{}, t:Date.now() };
-          const liste = await SB.rest("photos?select=id,chemin,type,commentaire,prise_le,cree_le,archivee_le,profiles(nom)&chantier_id=eq." + ch[0].id + "&order=cree_le.desc");
+          const liste = await SB.rest("photos?select=id,chemin,type,element,commentaire,prise_le,cree_le,archivee_le,profiles(nom)&chantier_id=eq." + ch[0].id + "&order=cree_le.desc");
           return { liste, ch:ch[0], urls: await SB.urlsSignees(liste.map(q => q.chemin), 600), t:Date.now() };
         })().then(r => { photosCache.set(pid, r); x.rerender(); }).catch(err => { photosCache.set(pid, { erreur: err.message, t:Date.now() }); x.rerender(); });
       }
       corps = '<p class="status"><span class="spin"></span> Lecture des photos…</p>';
     } else if(e.erreur) corps = '<p class="err">'+esc(e.erreur)+'</p>'+(SB.connecte()?'':boutonConnexion());
     else if(!e.liste.length) corps = suiviHtml(e)+'<p class="empty">Aucune photo prise par les installateurs pour ce projet.</p>';
-    else corps = suiviHtml(e)+'<div class="photos">'+e.liste.map(q => '<figure class="sbi-ph"><a href="'+esc(e.urls[q.chemin]||"#")+'" target="_blank" rel="noopener"><img src="'+esc(e.urls[q.chemin]||"")+'" alt="'+esc(TYPES_PHOTO[q.type]||"")+'" loading="lazy"></a><figcaption><b class="sbi-t '+esc(q.type)+'">'+esc(TYPES_PHOTO[q.type]||q.type)+'</b> '+esc(x.frDate(String(q.prise_le||q.cree_le).slice(0,10)))+(q.profiles&&q.profiles.nom?' · '+esc(q.profiles.nom):'')+(q.commentaire?'<br><span>'+esc(q.commentaire)+'</span>':'')+'<br><button data-sbi-dl="'+esc(q.chemin)+'" data-nom="'+esc(f.nom+" "+String(q.prise_le||q.cree_le).slice(0,10)+" "+q.type+" "+q.id.slice(0,8)+".jpg")+'">Télécharger</button>'+(q.archivee_le?'<small> · copiée dans le dossier</small>':'')+'</figcaption></figure>').join("")+'</div>';
+    else corps = suiviHtml(e)+'<div class="photos">'+e.liste.map(q => '<figure class="sbi-ph"><a href="'+esc(e.urls[q.chemin]||"#")+'" target="_blank" rel="noopener"><img src="'+esc(e.urls[q.chemin]||"")+'" alt="'+esc(TYPES_PHOTO[q.type]||"")+'" loading="lazy"></a><figcaption><b class="sbi-t '+esc(q.type)+'">'+esc(q.element&&self.TECH&&self.TECH.NOM_ELEMENT?self.TECH.NOM_ELEMENT[q.element]||q.element:TYPES_PHOTO[q.type]||q.type)+'</b> '+esc(x.frDate(String(q.prise_le||q.cree_le).slice(0,10)))+(q.profiles&&q.profiles.nom?' · '+esc(q.profiles.nom):'')+(q.commentaire?'<br><span>'+esc(q.commentaire)+'</span>':'')+'<br><button data-sbi-dl="'+esc(q.chemin)+'" data-nom="'+esc(f.nom+" "+String(q.prise_le||q.cree_le).slice(0,10)+" "+q.type+" "+q.id.slice(0,8)+".jpg")+'">Télécharger</button>'+(q.archivee_le?'<small> · copiée dans le dossier</small>':'')+'</figcaption></figure>').join("")+'</div>';
   }
   return '<section class="sbi-photos"><h3 style="margin:18px 0 8px">Photos des installateurs</h3>'+corps+'</section>';
 }
@@ -408,7 +375,6 @@ document.addEventListener("click", async e => {
   if(a === "fiche"){ ficheChantier(); return; }
   if(a === "nouveau"){ feuilleCompte(null); return; }
   if(b.dataset.sbiC){ feuilleCompte((comptesCache || []).find(c => c.id === b.dataset.sbiC)); return; }
-  if(b.dataset.sbiCsv){ const e2 = [...etatChantier.values()].find(v => v && v.id === b.dataset.sbiCsv); if(e2){ const f = X().S.fiches && X().S.fiches.find(q => q.id === X().routeIds().id); telechargerHeures(e2, f && f.nom); } return; }
   if(b.dataset.sbiEnvoyer){ b.disabled = true; envoyerMaintenant(b.dataset.sbiEnvoyer); return; }
   if(b.dataset.sbiRouvrir){ b.disabled = true;
     try{ await SB.rest("chantier_installateurs?chantier_id=eq." + b.dataset.ch + "&installateur_id=eq." + b.dataset.sbiRouvrir, { method:"PATCH", body:{ premier_acces: new Date().toISOString() }, prefer:"return=minimal" });

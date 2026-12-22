@@ -148,37 +148,19 @@ function suiviPhotos(debut, fin, photos, auj){
            dernierJour: auj === fin, finAttendue: dernier, nbFin, finOk: nbFin >= FIN_MIN, FIN_MIN };
 }
 
-/* ---------- heures passées chaque jour (déboursé) ----------
-   Chaque jour de chantier (week-ends ignorés sauf 1er et dernier jour), jusqu'à aujourd'hui :
-   arrivée, départ et pause. La base n'accepte que les 15 derniers jours. */
-const DEPUIS_H = "2026-12-22", RECUL_H = 15;
-const jourMoins = (j, n) => { const d = new Date(j + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
-function suiviHeures(debut, fin, heures, auj){
-  auj = auj || jourParis(new Date().toISOString());
-  if(!debut) return null;
-  fin = fin && fin >= debut ? fin : debut;
-  const min = [DEPUIS_H, jourMoins(auj, RECUL_H)].sort().pop();
-  if(fin < min || debut > auj) return null;
-  const parJour = {};
-  for(const h of heures || []) parJour[h.jour] = h;
-  const jours = [];
-  for(let j = debut, n = 0; j <= fin && n < 120; j = jourSuivant(j), n++){
-    const dow = new Date(j + "T12:00:00Z").getUTCDay();
-    if((dow === 0 || dow === 6) && j !== debut && j !== fin) continue;
-    if(j > auj) break;
-    if(j < min) continue;
-    jours.push({ jour:j, h:parJour[j] || null, etat: parJour[j] ? "ok" : j === auj ? "a_faire" : "manque" });
-  }
-  if(!jours.length) return null;
-  return { jours, manquants: jours.filter(x => x.etat === "manque").map(x => x.jour), aujourdhui: jours.find(x => x.jour === auj) || null };
+/* ---------- photos de fin par élément (PAC air/eau) ----------
+   Une photo de chaque élément ; un élément absent est déclaré par un message fixe (« Pas de … sur ce chantier. »). */
+const ELEMENTS = [["groupe_ext","Groupe extérieur"],["chaufferie","Chaufferie (vue globale)"],["pot_boue","Pot à boue"],["filtre","Filtre"],
+  ["clapet","Clapet anti-retour"],["v3v","Vanne 3 voies (V3V)"],["purgeur","Purgeur"],["groupe_secu","Groupe de sécurité"],
+  ["disconnecteur","Disconnecteur"],["vase","Vase d’expansion"]];
+const NOM_ELEMENT = Object.fromEntries(ELEMENTS);
+const texteAbsent = k => "Pas de " + (NOM_ELEMENT[k] || k).replace(/ \(.*\)$/, "").toLowerCase() + " sur ce chantier.";
+function elementsFin(photos, messages){
+  const faits = new Set((photos || []).filter(p => p.type === "fin" && p.element).map(p => p.element));
+  const absents = new Set(ELEMENTS.map(e => e[0]).filter(k => (messages || []).some(m => m.texte === texteAbsent(k))));
+  const liste = ELEMENTS.map(([k, nom]) => ({ k, nom, etat: faits.has(k) ? "ok" : absents.has(k) ? "absent" : "a_faire" }));
+  return { liste, reste: liste.filter(e => e.etat === "a_faire").length };
 }
-/* Durée en minutes entre deux heures « HH:MM », pause déduite (null si incohérent). */
-function dureeMin(arrivee, depart, pause){
-  const m = s => { const r = /^(\d{1,2}):(\d{2})/.exec(s || ""); return r ? +r[1] * 60 + +r[2] : null; };
-  const a = m(arrivee), d = m(depart); if(a == null || d == null || d <= a) return null;
-  const t = d - a - (+pause || 0); return t >= 1 && t <= 960 ? t : null;
-}
-const hm = m => Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0");
 
-self.TECH = { NATURES, ENERGIES, MARQUES, FLUIDES, SYMPTOMES, MESURES, CONTROLES, RESULTATS, GARANTIE, devinerRefs, controlesPour, mesuresPour, ficheHtml, rapportHtml, esc, suiviPhotos, jourParis, FIN_MIN, suiviHeures, dureeMin, hm };
+self.TECH = { NATURES, ENERGIES, MARQUES, FLUIDES, SYMPTOMES, MESURES, CONTROLES, RESULTATS, GARANTIE, devinerRefs, controlesPour, mesuresPour, ficheHtml, rapportHtml, esc, suiviPhotos, jourParis, FIN_MIN, ELEMENTS, NOM_ELEMENT, texteAbsent, elementsFin };
 })();

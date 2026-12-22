@@ -176,16 +176,6 @@ ul.jours .manque{border-color:var(--rouge);color:#fff;background:var(--rouge)}
 ul.jours .a_faire{border-color:var(--orange);color:var(--orange-f)}
 ul.jours button{min-height:44px;cursor:pointer}
 ul.jours button[aria-pressed=true]{outline:3px solid rgba(29,26,24,.7);outline-offset:1px}
-.heures{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0 4px}
-.heures label{margin:0;min-width:0}.heures input{min-width:0}
-.heures input[type=time]{font-size:1.3rem;font-weight:800;text-align:center;padding:12px 8px;min-height:62px}
-.heures .moyen{margin:0;min-height:50px;font-size:.98rem}
-.pauses{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:5px;border-radius:18px;background:rgba(255,255,255,.55);border:1px solid var(--verre-bord)}
-.pauses button{min-height:50px;border-radius:13px;border:0;background:transparent;font-weight:800;font-size:.92rem;padding:0 2px;white-space:nowrap}
-.pauses button[aria-pressed=true]{background:var(--anthracite);color:#fff;box-shadow:0 4px 12px rgba(29,26,24,.25)}
-.total{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:12px 2px 0;font-weight:800}
-.total b{font-size:1.8rem;letter-spacing:-.02em}
-.total.ko b{color:var(--rouge)}
 
 /* ---------- dossier de chantier ---------- */
 .bloc.docs{background:linear-gradient(160deg,rgba(255,255,255,.86),rgba(255,243,232,.8))}
@@ -203,3 +193,50 @@ ul.jours button[aria-pressed=true]{outline:3px solid rgba(29,26,24,.7);outline-o
 }
 ul.jours li.jb{border:0;padding:0;background:none}
 label.gros,label.moyen,label.lien{flex-direction:row}
+
+/* fiche : client et adresse en tête */
+.bloc.client h1{margin:2px 0 6px;font-size:1.75rem;line-height:1.15}
+.bloc.client .tel-txt{display:flex;align-items:center;gap:8px;font-size:1.15rem;font-weight:700;margin:4px 0 10px}
+.bloc.client .duo{display:grid;grid-template-columns:1fr 1fr;gap:10px}.bloc.client .duo .gros{margin:0}
+.bloc.client .duo .gros:only-child{grid-column:1/-1}
+.bloc.client .acces{margin-top:12px;padding:10px 12px;border-radius:14px;background:rgba(255,246,214,.8);border:1px solid rgba(180,130,0,.3)}
+.bloc.client .f-quand{margin:12px 0 0}
+/* photos de fin par élément */
+ul.elements{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+ul.elements li{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px 10px;padding:10px 12px;border-radius:16px;background:rgba(255,255,255,.6);border:1px solid var(--verre-bord)}
+ul.elements li>span{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}ul.elements li b{font-size:1.05rem}
+ul.elements li i{flex-basis:100%;font-size:.86rem;color:var(--gris);font-style:normal}
+ul.elements li.ok{background:rgba(223,243,228,.85);border-color:rgba(20,119,58,.35)}ul.elements li.ok svg.i{color:var(--vert)}
+ul.elements li.absent{opacity:.7}
+ul.elements label.moyen.photo{margin:0;min-height:52px;padding:0 16px}
+ul.elements li .petit{grid-column:1/-1;justify-self:start}
+ul.elements li.ok .petit{grid-column:auto}
+/* échanges avec le chargé d'affaires */
+.gros.rouge{background:linear-gradient(180deg,#e0533f,var(--rouge));box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 8px 20px rgba(180,35,24,.3)}
+.pb-form{margin-top:10px;padding:12px;border-radius:18px;background:rgba(255,236,232,.75);border:1px solid rgba(180,35,24,.3)}
+.pb-form label.ok{background:linear-gradient(180deg,var(--vert-c),var(--vert))}
+ul.fil{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+ul.fil li{display:flex}ul.fil li.moi{justify-content:flex-end}
+ul.fil li>div{max-width:86%;padding:10px 13px;border-radius:18px;background:rgba(255,255,255,.85);border:1px solid var(--verre-bord)}
+ul.fil li.moi>div{background:linear-gradient(180deg,#3a3430,var(--anthracite));color:#fff;border-color:transparent}
+ul.fil li p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:1.05rem}
+ul.fil li small{display:block;margin-top:4px;font-size:.8rem;opacity:.75;color:inherit;text-transform:none;letter-spacing:0;font-weight:600}
+ul.fil li img{display:block;max-width:100%;max-height:220px;border-radius:12px;margin-bottom:6px;background:rgba(0,0,0,.08);min-height:60px}
+ul.fil li.pb>div{border:2px solid var(--rouge)}ul.fil li.pb.resolu>div{border-color:var(--vert)}
+.pb-t{display:flex;align-items:center;gap:6px;color:var(--rouge);font-size:.9rem;margin-bottom:4px}
+ul.fil li.moi .pb-t{color:#ffb4a8}ul.fil li.pb.resolu .pb-t{color:var(--vert)}ul.fil li.moi.pb.resolu .pb-t{color:#9be3b4}
+.ecrire{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:12px;align-items:end}
+.ecrire textarea{margin:0;min-height:58px}.ecrire .moyen{margin:0;min-height:58px;padding:0 16px}
+.c-ph.msg{background:#2563c9}
+/* stock */
+.st-form{margin-top:10px}
+ul.st-res{list-style:none;margin:6px 0 0;padding:0;max-height:300px;overflow:auto}
+ul.st-res li button{display:block;width:100%;text-align:left;padding:12px;margin:0 0 6px;border-radius:14px;border:1px solid var(--verre-bord);background:rgba(255,255,255,.8);font-size:1.02rem;min-height:54px}
+ul.st-res .ref{display:block;color:var(--gris);font-size:.85rem;font-family:ui-monospace,Menlo,monospace}
+.qte{display:grid;grid-template-columns:64px 1fr 64px;gap:8px;align-items:center;margin:8px 0}
+.qte .moyen{margin:0;min-height:58px;padding:0;justify-content:center}.qte input{margin:0;text-align:center;font-size:1.5rem;font-weight:800;min-height:58px}
+.seg2{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:5px;border-radius:18px;background:rgba(255,255,255,.55);border:1px solid var(--verre-bord);margin:6px 0 4px}
+.seg2 button{min-height:50px;border-radius:13px;border:0;background:transparent;font-weight:800;font-size:.95rem}
+.seg2 button[aria-pressed=true]{background:var(--anthracite);color:#fff}
+details.st-hist{margin-top:10px}details.st-hist ul{list-style:none;padding:0;margin:6px 0 0;font-size:.95rem}
+details.st-hist li .petit{margin-left:6px;display:inline-flex;min-height:40px}details.st-hist li{padding:7px 0;border-bottom:1px solid rgba(29,26,24,.08)}details.st-hist li.barre-t{text-decoration:line-through;opacity:.6}
