@@ -38,6 +38,10 @@ function correctifs(type){
       const m=w.c(R,"J"+(13+d)), j=w.c(R,"J"+(29+d)); if(m&&m.f&&j&&j.f&&!j.f.includes("=20")) met("J"+(29+d),m.f.replace(/\b([B-E])(\d+)\b/g,(x,c,r)=>c+(+r+1))); }
     /* 4 angles : le modèle donnait + 15 %, moins que 3 angles. Même règle que 1 à 3 angles : + 10 % cumulés par angle. */
     for(let i=0;i<30;i++) for(const [r,m] of [[38,7],[39,8]]){ const c=w.c(C,"G"+(r+56*i)), g7="G"+(m+56*i); if(c&&c.f) c.f=c.f.replace("0.15*"+g7,"("+g7+"*1.1*1.1*1.1*1.1)-"+g7); }
+    /* Coefficients validés par Angi le 23/12/2026 (méthode 3CL-DPE 2021, § 3.2 et 3.3). */
+    for(const [a,v] of [["B37",5.4],["B39",2.7]]){ const c=w.c(D,a); if(c&&c.f===undefined){ c.v=v; c.mod=true; } }
+    const pf=w.c(D,"B47"); if(pf&&pf.f) for(const [r,x,y] of [[41,"0.3","0.2"],[42,"0.15","0.1"],[43,"1.7","2"],[45,"2.6","2.5"],[48,"2.8","2.5"]]) pf.f=pf.f.replace("B46=I"+r+","+x+",","B46=I"+r+","+y+",");
+    const da=w.c(CR,"E24"); if(da&&da.f) da.f=da.f.replace("B24=G23,0.45,","B24=G23,0.16,");
     const e=w.c(T,"E85"); if(e&&e.f) e.f=e.f.replace("EF72=","E72="); }];
 }
 const sp=a=>{ const i=a.lastIndexOf("!"); return [a.slice(0,i),a.slice(i+1)]; };
@@ -122,7 +126,7 @@ function lire(w,mod){
   for(let i=0;i<5;i++){ const [a,b]=sp(ty.murR(i)), [c,e]=sp(ty.murNom(i)); vu.add(a+"!"+b); vu.add(c+"!"+e); const r=prendre(a,b), nom=prendre(c,e); if(r!==undefined||nom!==undefined) n.murs[i]={nom:nom!=null?String(nom):"",mode:"r",r}; }
   for(let i=0;i<5;i++) if(!n.murs[i]&&n.murs.length>i) n.murs[i]={nom:"",mode:"r"}; if(!n.murs.length) n.murs.push({nom:"",mode:"r"});
   for(let i=0;i<ty.toits;i++){ const [a,b]=sp(ty.toitU(i)); vu.add(a+"!"+b); const v=prendre(a,b,{auto:"modele"}); n.toits[i]=v===undefined?{}:{mode:"u",u:v}; }
-  if(type==="pac"){ vu.add(D+"!B42"); const v=prendre(D,"B42",{auto:"modele"}); n.sol=v===undefined?{}:{mode:"r",r:v}; }
+  if(type==="pac"){ vu.add(D+"!B42"); let v=prendre(D,"B42",{auto:"modele"}); const e=w.c(CR,"E24"), me=mod.c(CR,"E24"), r=w.val(D,"B42"); /* ancien coefficient de plancher : la note reprise garde sa résistance */ if(v===undefined&&typeof r==="number"&&e&&e.f&&me&&me.f&&norm(e.f)!==norm(me.f)&&w.val(CR,"E24")!==mod.val(CR,"E24")&&/dalle/i.test(String(w.val(CR,"B24")||""))) v=r; n.sol=v===undefined?{}:{mode:"r",r:v}; }
   // le reste : cases modifiées à la main par rapport au modèle (nombres), et feuille CALCUL DU R telle quelle
   for(const f of ty.feuilles){ const F=w.F.get(f); if(!F) continue; for(const [a,c] of F.C){ const k=f+"!"+a; if(vu.has(k)) continue; const m=mod.c(f,a), cdr=f===CR&&ty.cdr.includes(a);
       if(cdr){ if(c.f!==undefined&&m&&m.f!==undefined&&!ARITH.test(c.f)) continue; const v=prendre(f,a); if(v!==undefined) n.autres[k]=v; continue; }

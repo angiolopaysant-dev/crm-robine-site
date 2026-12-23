@@ -29,7 +29,7 @@ g.MAT={S,
   ["Marque inconnue (valeurs prudentes)",[T("lvdef","Laine de verre 15 à 20 kg/m³",0.044),T("psedef","Polystyrène expansé 15 à 19 kg/m³",0.044),T("xpsdef","Polystyrène extrudé",0.050),T("pudef","Polyuréthane en panneaux",0.035)]],
  ],
  lames:[["","Aucune",0,""],["xl","Lame d’air (note Excel)",0.13,"xl"],["bp","Brique plâtrière (note Excel)",0.2,"xl"],["a10","Lame d’air fermée de 10 mm",0.15,"thbat"],["a15","Lame d’air fermée de 15 mm",0.17,"thbat"],["a25","Lame d’air fermée de 25 mm ou plus",0.18,"thbat"]],
- planchers:[["dalle","Dalle béton armé",0.45,"Dalle beton arme","Dalle béton armé"],["hbeton","Hourdis béton",0.2,"Hourdis beton","Hourdis béton"],["hps","Hourdis polystyrène",3,"Hourdis polystyrene","Hourdis polystyrène Up23"],["htc","Hourdis terre cuite",0.25,"Hourdis terre cuite","Hourdis en terre cuite"]],
+ planchers:[["dalle","Dalle béton armé",0.16,"Dalle beton arme","Dalle béton armé"],["hbeton","Hourdis béton",0.2,"Hourdis beton","Hourdis béton"],["hps","Hourdis polystyrène",3,"Hourdis polystyrene","Hourdis polystyrène Up23"],["htc","Hourdis terre cuite",0.25,"Hourdis terre cuite","Hourdis en terre cuite"]],
  sols:[["","Aucun",0],["Parquet","Parquet",0.1],["Carrelage","Carrelage",0.05],["Moquette","Moquette",0.2]],
 };
 const parId=new Map(); for(const k of ["supports","isolants"]) for(const [,L] of g.MAT[k]) for(const m of L) parId.set(m.id,m);
