@@ -1,0 +1,74 @@
+/* PAC air/eau proposées : catalogue Panasonic Aquarea 2026-2027 et tableau Vivreco du coffre Obsidian.
+   [gamme, [[groupe extérieur, phase, [unités intérieures compatibles]]]] */
+(function(g){
+"use strict";
+const L=[
+ ["Panasonic Aquarea Haute Performance série L · R290",[
+  ["WH-WDG05LE5","mono",["WH-ADC0509L3E5","WH-ADC0509L3E51","WH-ADC0509L3E5B","WH-ADC0509L6E5","WH-SDC0509L3E5","WH-SDC0509L6E5"]],
+  ["WH-WDG07LE5","mono",["WH-ADC0509L3E5","WH-ADC0509L3E51","WH-ADC0509L3E5B","WH-ADC0509L6E5","WH-SDC0509L3E5","WH-SDC0509L6E5"]],
+  ["WH-WDG09LE5","mono",["WH-ADC0509L3E5","WH-ADC0509L3E51","WH-ADC0509L3E5B","WH-ADC0509L6E5","WH-SDC0509L3E5","WH-SDC0509L6E5"]]]],
+ ["Panasonic Aquarea Haute Performance série M · R290",[
+  ["WH-WDG12ME5","mono",["WH-ADC0316M9E81","WH-ADC0316M9E82","WH-ADC0316M9E83","WH-ADC0916M3E51","WH-ADC0916M3E52","WH-ADC0916M3E53","WH-ADC0916M6E52","WH-ADC0916M6E53","WH-CME5","WH-CME8","WH-SDC0316M9E8","WH-SDC0916M3E5","WH-SDC0916M6E5"]],
+  ["WH-WDG16ME5","mono",["WH-ADC0316M9E81","WH-ADC0316M9E82","WH-ADC0316M9E83","WH-ADC0916M3E51","WH-ADC0916M3E52","WH-ADC0916M3E53","WH-ADC0916M6E52","WH-ADC0916M6E53","WH-CME5","WH-CME8","WH-SDC0316M9E8","WH-SDC0916M3E5","WH-SDC0916M6E5"]],
+  ["WH-WDG09ME8","tri",["WH-ADC0316M9E81","WH-ADC0316M9E82","WH-ADC0316M9E83","WH-CME8","WH-SDC0316M9E8"]],
+  ["WH-WDG12ME8","tri",["WH-ADC0316M9E81","WH-ADC0316M9E82","WH-ADC0316M9E83","WH-CME8","WH-SDC0316M9E8"]],
+  ["WH-WDG16ME8","tri",["WH-ADC0316M9E81","WH-ADC0316M9E82","WH-ADC0316M9E83","WH-CME8","WH-SDC0316M9E8"]]]],
+ ["Panasonic Aquarea T-CAP série M · R290",[
+  ["WH-WXG09ME5","mono",["WH-ADC0316M9E81","WH-ADC0316M9E82","WH-ADC0316M9E83","WH-ADC0916M3E51","WH-ADC0916M3E52","WH-ADC0916M3E53","WH-ADC0916M6E52","WH-ADC0916M6E53","WH-CME5","WH-CME8","WH-SDC0316M9E8","WH-SDC0916M3E5","WH-SDC0916M6E5"]],
+  ["WH-WXG12ME5","mono",["WH-ADC0316M9E81","WH-ADC0316M9E82","WH-ADC0316M9E83","WH-ADC0916M3E51","WH-ADC0916M3E52","WH-ADC0916M3E53","WH-ADC0916M6E52","WH-ADC0916M6E53","WH-CME5","WH-CME8","WH-SDC0316M9E8","WH-SDC0916M3E5","WH-SDC0916M6E5"]],
+  ["WH-WXG09ME8","tri",["WH-ADC0316M9E81","WH-ADC0316M9E82","WH-ADC0316M9E83","WH-CME8","WH-SDC0316M9E8"]],
+  ["WH-WXG12ME8","tri",["WH-ADC0316M9E81","WH-ADC0316M9E82","WH-ADC0316M9E83","WH-CME8","WH-SDC0316M9E8"]],
+  ["WH-WXG16ME8","tri",["WH-ADC0316M9E81","WH-ADC0316M9E82","WH-ADC0316M9E83","WH-CME8","WH-SDC0316M9E8"]],
+  ["WH-WXG20ME8","tri",["WH-CME8L"]],
+  ["WH-WXG25ME8","tri",["WH-CME8L"]],
+  ["WH-WXG30ME8","tri",["WH-CME8L"]]]],
+ ["Panasonic Aquarea Monobloc série J · R32",[
+  ["WH-MDC05J3E5-1","mono",[]],
+  ["WH-MDC07J3E5-1","mono",[]],
+  ["WH-MDC09J3E5-1","mono",[]],
+  ["WH-MXC09J3E5-1","mono",[]],
+  ["WH-MXC12J6E5-1","mono",[]],
+  ["WH-MXC09J3E8","tri",[]],
+  ["WH-MXC12J9E8-1","tri",[]],
+  ["WH-MXC16J9E8-1","tri",[]]]],
+ ["Panasonic Aquarea Haute Performance série K · R32",[
+  ["WH-UDZ03KE5","mono",["WH-ADC0309K0E5A","WH-ADC0309K3E5","WH-ADC0309K3E5B","WH-ADC0309K6E5","WH-SDC0309K3E5","WH-SDC0309K6E5"]],
+  ["WH-UDZ05KE5","mono",["WH-ADC0309K0E5A","WH-ADC0309K3E5","WH-ADC0309K3E5B","WH-ADC0309K6E5","WH-SDC0309K3E5","WH-SDC0309K6E5"]],
+  ["WH-UDZ07KE5","mono",["WH-ADC0309K0E5A","WH-ADC0309K3E5","WH-ADC0309K3E5B","WH-ADC0309K6E5","WH-SDC0309K3E5","WH-SDC0309K6E5"]],
+  ["WH-UDZ09KE5","mono",["WH-ADC0309K0E5A","WH-ADC0309K3E5","WH-ADC0309K3E5B","WH-ADC0309K6E5","WH-SDC0309K3E5","WH-SDC0309K6E5"]],
+  ["WH-UDZ12KE5","mono",["WH-ADC0912K6E5","WH-ADC0912K6E53","WH-SDC12K6E5"]],
+  ["WH-UDZ16KE5","mono",["WH-ADC16K6E5","WH-ADC16K6E53","WH-SDC16K6E5"]],
+  ["WH-UDZ09KE8","tri",["WH-ADC0912K9E8","WH-ADC0912K9E83","WH-SDC09K3E8","WH-SDC09K9E8"]],
+  ["WH-UDZ12KE8","tri",["WH-ADC0912K9E8","WH-ADC0912K9E83","WH-SDC12K3E8","WH-SDC12K9E8"]],
+  ["WH-UDZ16KE8","tri",["WH-ADC16K9E8","WH-ADC16K9E83","WH-SDC16K9E8"]]]],
+ ["Panasonic Aquarea T-CAP série K · R32",[
+  ["WH-UXZ09KE5","mono",["WH-ADC0912K6E5","WH-ADC0912K6E53","WH-SXC09K3E5","WH-SXC09K6E5"]],
+  ["WH-UXZ12KE5","mono",["WH-ADC0912K6E5","WH-ADC0912K6E53","WH-SXC12K6E5"]],
+  ["WH-UXZ09KE8","tri",["WH-ADC0912K9E8","WH-ADC0912K9E83","WH-SXC09K3E8","WH-SXC09K9E8"]],
+  ["WH-UXZ12KE8","tri",["WH-ADC0912K9E8","WH-ADC0912K9E83","WH-SXC12K9E8"]],
+  ["WH-UXZ16KE8","tri",["WH-ADC16K9E8","WH-ADC16K9E83","WH-SXC16K9E8"]]]],
+ ["Panasonic Aquarea T-CAP série K SQ · R32",[
+  ["WH-UQZ09KE8","tri",["WH-ADC0912K9E8","WH-ADC0912K9E83","WH-SXC09K3E8","WH-SXC09K9E8"]],
+  ["WH-UQZ12KE8","tri",["WH-ADC0912K9E8","WH-ADC0912K9E83","WH-SXC12K9E8"]]]],
+ ["Panasonic Aquarea EcoFleX · R32",[
+  ["CU-2WZ71YBE5","mono",["WH-ADF0309J3E5CM"]],
+  ["CU-4WZ90CBE5","mono",["WH-ADF0309K3E5M"]]]],
+ ["Vivreco AMi",[
+  ["AMi6-S","mono",[]],
+  ["AMi8-S","mono",[]],
+  ["AMi10-S","mono",[]]]],
+ ["Vivreco AV / AVH",[
+  ["AV10-T","tri",[]],
+  ["AV12-S","mono",[]],
+  ["AV12-T","tri",[]],
+  ["AV15-S","mono",[]],
+  ["AV15-T","tri",[]],
+  ["AV18-T","tri",[]],
+  ["AVH25-T","tri",[]],
+  ["AVH35-T","tri",[]]]]];
+const marque=x=>x[0].startsWith("Vivreco")?"VIVRECO":"PANASONIC";
+/* Toutes les références telles qu’écrites dans l’Excel. */
+const tout=[]; for(const x of L) for(const [e,,I] of x[1]){ tout.push(marque(x)+" "+e); for(const i of I) tout.push(marque(x)+" "+e+" & "+i); }
+const lire=s=>{ for(const x of L) for(const r of x[1]){ const m=marque(x)+" "+r[0]; if(s===m) return {r,m,i:""}; if(String(s||"").startsWith(m+" & ")) return {r,m,i:s.slice(m.length+3)}; } return null; };
+g.PAC={L,tout,lire,marque};
+})(typeof self!=="undefined"?self:globalThis);
