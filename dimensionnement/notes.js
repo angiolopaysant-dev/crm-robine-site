@@ -36,6 +36,8 @@ function correctifs(type){
   return [w=>{ for(let i=0;i<30;i++){ const c=w.c(C,"G"+(7+56*i)); if(c&&c.f) c.f=c.f.replace("IF(C"+(9+56*i)+"=5,","IF(C"+(8+56*i)+"=5,"); } for(let i=0;i<30;i++){ const d=55*i, met=(a,f)=>{ w.ecrire(R,a,{f}); const c=w.c(R,a); delete c.o; };
       for(const [r,n] of [[14,3],[15,17]]){ const c=w.c(R,"F"+(r+d)); if(!c||(!c.f&&c.v==null)) met("F"+(r+d),"IF(B"+(r+d)+"=2,N"+(n+d)+",IF(B"+(r+d)+"=4,N"+(n+3+d)+",IF(B"+(r+d)+'=6,N'+(n+7+d)+',"")))'); }
       const m=w.c(R,"J"+(13+d)), j=w.c(R,"J"+(29+d)); if(m&&m.f&&j&&j.f&&!j.f.includes("=20")) met("J"+(29+d),m.f.replace(/\b([B-E])(\d+)\b/g,(x,c,r)=>c+(+r+1))); }
+    /* 4 angles : le modèle donnait + 15 %, moins que 3 angles. Même règle que 1 à 3 angles : + 10 % cumulés par angle. */
+    for(let i=0;i<30;i++) for(const [r,m] of [[38,7],[39,8]]){ const c=w.c(C,"G"+(r+56*i)), g7="G"+(m+56*i); if(c&&c.f) c.f=c.f.replace("0.15*"+g7,"("+g7+"*1.1*1.1*1.1*1.1)-"+g7); }
     const e=w.c(T,"E85"); if(e&&e.f) e.f=e.f.replace("EF72=","E72="); }];
 }
 const sp=a=>{ const i=a.lastIndexOf("!"); return [a.slice(0,i),a.slice(i+1)]; };
