@@ -65,7 +65,7 @@ function majFiche(t,n,x){
   const lien="[["+x.xlsx+"|note de dimensionnement "+(n.type==="clim"?"clim":"PAC")+(x.suite||"")+"]]", dossier=x.xlsx.split("/").slice(0,-1).join("/");
   if(!t.includes("[["+x.xlsx)){ const re=/^(- Pièces au dossier[^\n]*)$/m; t=re.test(t)?t.replace(re,(m)=>m.replace(/\s*;?\s*$/,"")+(/\]\]\s*;?\s*$|\)\s*$/.test(m)?" ; ":" ")+lien):inserer(t,"## Coordonnées","- Pièces au dossier (dossier "+dossier+") : "+lien); }
   t=t.replace(/^- \[ \] 2\. Note de dimensionnement[^\n]*$/m,"- [x] 2. Note de dimensionnement ("+x.jour+") — "+lien);
-  const quoi="note de dimensionnement "+(n.type==="clim"?"clim":"PAC")+(x.suite||""), res=n.type==="clim"?"puissance froid ":"déperditions majorées ", kw=(x.total/1000).toFixed(2).replace(".",",")+" kW", deb="- "+x.jour+" — "+quoi[0].toUpperCase()+quoi.slice(1), ligne=deb+" enregistrée depuis le site ("+res+kw+", par "+S.me.nom+")";
+  const quoi="note de dimensionnement "+(n.type==="clim"?"clim":"PAC")+(x.suite||""), res=n.type==="clim"?"puissance froid ":"déperditions majorées ", kw=(x.total/1000).toFixed(2).replace(".",",")+" kW", deb="- "+x.jour+" — "+quoi[0].toUpperCase()+quoi.slice(1), ligne=deb+" enregistrée depuis le site ("+(x.total>0?res+kw:"à compléter")+", par "+S.me.nom+")";
   const L=t.split("\n"), i=L.findIndex(l=>l.startsWith(deb+" enregistrée depuis le site")); if(i>=0){ L[i]=ligne; t=L.join("\n"); } else t=inserer(t,"## Historique",ligne);
   // adresse saisie dans la note : ne complète que ce qui est vide
   const f=n.fixe, ad=n.type==="clim"?[f["FICHE D'ACCUEIL!C9"],f["FICHE D'ACCUEIL!C10"]]:[f["PAGE DE GARDE!D45"],[f["PAGE DE GARDE!D47"],f["PAGE DE GARDE!D48"]].filter(Boolean).join(" ")], a=ad.filter(Boolean).join(", ");
@@ -73,6 +73,19 @@ function majFiche(t,n,x){
   return t;
 }
 function ficheNeuve(mod,nom){ return mod.replace(/^nom:[ \t]*$/m,()=>"nom: "+nom).replace("{{title}}",()=>nom); }
+const PROJET={clim:"PAC air/air",pac:"PAC air/eau"};
+function ouvrable(){ const d=new Date(); do d.setDate(d.getDate()+1); while(d.getDay()%6===0); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+/* Fiche absente du CRM : modèle + ce que la note sait déjà du client + échéance pour le chargé d'affaires. */
+function premiereFiche(mod,nom,n,charge){
+  const F=n.fixe, v=k=>String(F[k]==null?"":F[k]).trim(), clim=n.type==="clim", ct=clim?v("FICHE D'ACCUEIL!C8"):[v("PAGE DE GARDE!D43"),v("PAGE DE GARDE!D42")].filter(Boolean).join(" "), vi=(clim?v("FICHE D'ACCUEIL!C10"):v("PAGE DE GARDE!D48")).replace(/^\d{5}\s*/,""), j=ouvrable();
+  let t=ficheNeuve(mod,nom);
+  if(ct&&slug(ct)!==slug(nom)) t=t.replace(/^contact:[ \t]*$/m,()=>"contact: "+ct).replace(/^- Contact :[ \t]*$/m,()=>"- Contact : "+ct);
+  if(vi) t=t.replace(/^ville:[ \t]*$/m,()=>"ville: "+vi);
+  t=t.replace(/^prochain_rappel:[ \t]*$/m,()=>"prochain_rappel: "+j);
+  t=inserer(t,"## Coordonnées","- Projet : "+PROJET[n.type]); if(charge) t=inserer(t,"## Coordonnées","- Chargé d’affaires : "+charge);
+  t=inserer(t,"## Rappels","- [ ] "+j+" — "+nom+" : ajouter les données du client en envoyant la prise de notes à Claude (fiche créée automatiquement avec la note de dimensionnement)");
+  return inserer(t,"## Historique","- "+jour()+" — Fiche créée depuis le site de dimensionnement (par "+S.me.nom+")");
+}
 
 /* Range la note : JSON + index + Excel dans Clients/<nom>/ + copie dans le classeur + fiche. Rien n'est écrasé sans contrôle. */
 class Conflit extends Error{ constructor(genre,info){ super(genre); this.genre=genre; this.info=info; } }
@@ -84,7 +97,7 @@ async function enregistrer(n,f,xlsx,tot,forcer){
     // fiche client
     let nomF=f.chemin.split("/").pop(), chF=f.chemin+".md", fiche=await lire(chF,tete); const cree=!fiche;
     if(cree){ const tous=await liste("Clients",tete), d=tous.find(x=>x.type==="file"&&slug(x.name.replace(/\.md$/i,""))===f.id.replace(/^client-/,"")&&/\.md$/i.test(x.name)); if(d){ chF=d.path; f.chemin=chF.replace(/\.md$/i,""); nomF=f.chemin.split("/").pop(); fiche=await lire(chF,tete); } }
-    const neuve=!fiche; if(neuve){ const m=await lire("Modèles/Modèle client.md",tete); if(!m) throw new Error("Le modèle de fiche client est absent du dépôt."); fiche=inserer(ficheNeuve(m,f.nom),"## Historique","- "+jour()+" — Fiche créée depuis le site de dimensionnement (par "+S.me.nom+")"); }
+    const neuve=!fiche; if(neuve){ const m=await lire("Modèles/Modèle client.md",tete); if(!m) throw new Error("Le modèle de fiche client est absent du dépôt."); fiche=premiereFiche(m,f.nom,n,norm(n.charge)||norm(S.me.nom)); }
     // dossier du client (même nom, quelle que soit la casse) et nom du classeur
     let rep=f.chemin; const ds=await liste("Clients",tete), dd=ds.find(x=>x.type==="dir"&&x.name.toLowerCase()===nomF.toLowerCase()); if(dd) rep=dd.path; const pres=dd?await liste(rep,tete):[];
     const ty=g.Notes.TYPES[n.type]; let ch=n.xlsx&&n.xlsx.startsWith(rep+"/")?n.xlsx:null, suite="";
@@ -98,10 +111,10 @@ async function enregistrer(n,f,xlsx,tot,forcer){
     if(n.copie&&n.copie!==copie&&(await octets(n.copie,tete))) ecr.push({path:n.copie,mode:"100644",type:"blob",sha:null});
     const ti=await lire(P.index,tete), ix=(ti?JSON.parse(ti):[]).filter(x=>x.id!==n.id); ix.unshift({id:n.id,type:n.type,fiche:f.id,client:f.nom,chemin:f.chemin,charge,total:tot.w,m2:tot.m2,pieces:n.pieces.length,xlsx:ch,auteur:S.me.nom,cree:N.cree,maj}); mets(P.index,JSON.stringify(ix,null,1)+"\n");
     const nf=majFiche(fiche,n,{xlsx:ch,suite,jour:jour(),total:tot.w}); if(neuve||nf!==fiche) mets(chF,nf);
-    let dos=null; if(neuve){ const td=await lire("_app/dossiers.json",tete); dos=td?JSON.parse(td):{}; if(!dos[f.id]){ dos[f.id]={etape:"etude",date_creation:jour(),charges:{pac:charge,bois:""},maj}; mets("_app/dossiers.json",JSON.stringify(dos,null,1)+"\n"); } }
+    let dos=null; if(neuve){ const td=await lire("_app/dossiers.json",tete); dos=td?JSON.parse(td):{}; const d0=dos[f.id]||{}; dos[f.id]=Object.assign({etape:"etude",date_creation:jour(),type_projet:PROJET[n.type]},d0,{charges:Object.assign({bois:""},d0.charges,{pac:(d0.charges||{}).pac||charge}),maj}); mets("_app/dossiers.json",JSON.stringify(dos,null,1)+"\n"); }
     const cm=await api("GET","/git/commits/"+tete), tr=await api("POST","/git/trees",{base_tree:cm.tree.sha,tree:ecr}), co=await api("POST","/git/commits",{message:f.nom+" : note de dimensionnement "+(n.type==="clim"?"clim":"PAC")+suite+" "+(anc?"modifiée":"créée")+" (par "+S.me.nom+")",tree:tr.sha,parents:[tete]});
     try{ await api("PATCH","/git/refs/heads/"+encodeURIComponent(br),{sha:co.sha,force:false}); }catch(e){ if(e.status===422||e.status===409){ await new Promise(r=>setTimeout(r,300*(essai+1))); continue; } throw e; }
-    if(dos) S.dossiers=dos; S.index=ix; loc.set("index",ix); f.contenu=nf; f.neuf=false; if(!S.fiches.includes(f)) S.fiches.push(f);
+    if(dos) S.dossiers=dos; S.index=ix; loc.set("index",ix); f.contenu=nf; f.neuf=false; f.creee=neuve; if(!S.fiches.includes(f)) S.fiches.push(f);
     return N;
   }
   throw new Error("Le dépôt change en ce moment : réessaie dans quelques secondes.");

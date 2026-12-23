@@ -64,3 +64,5 @@ input:not([type=checkbox]):not([type=search]),select{width:100%;min-height:46px;
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}.roue{animation-duration:3s}}
 @media(prefers-reduced-transparency:reduce){.verre{background:#fff;backdrop-filter:none}}
 @media print{body>*:not(#impression){display:none!important}html,body{background:#fff;min-height:0}#impression{display:block}#impression .xl{break-after:page;margin:0 auto;-webkit-print-color-adjust:exact;print-color-adjust:exact}#impression .xl:last-child{break-after:auto}}
+
+#ou{text-align:center;margin:0 0 16px;overflow-wrap:anywhere}
